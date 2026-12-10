@@ -79,11 +79,23 @@ function toggleItem(url: string) {
   }
 }
 
-function openDrivePage() {
-  if (typeof chrome !== 'undefined' && chrome.runtime?.openOptionsPage) {
+function openDrivePage(onboarding = false) {
+  if (typeof chrome !== 'undefined' && chrome.tabs?.create && chrome.runtime?.getURL) {
+    const target = onboarding ? 'options.html?onboarding=1' : 'options.html';
+    void chrome.tabs.create({ url: chrome.runtime.getURL(target) });
+  } else if (typeof chrome !== 'undefined' && chrome.runtime?.openOptionsPage) {
     chrome.runtime.openOptionsPage();
   } else {
-    window.open('options.html', '_blank');
+    window.open(onboarding ? 'options.html?onboarding=1' : 'options.html', '_blank');
+  }
+}
+
+function openTelegramLogin() {
+  const url = 'https://web.telegram.org/k/';
+  if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
+    void chrome.tabs.create({ url });
+  } else {
+    window.open(url, '_blank', 'noopener');
   }
 }
 
@@ -136,7 +148,7 @@ async function sniffCurrentTab() {
 
 async function uploadSingle(item: SniffedResource) {
   if (!isConfigured.value) {
-    openDrivePage();
+    openDrivePage(true);
     return;
   }
 
@@ -181,7 +193,7 @@ async function uploadSingle(item: SniffedResource) {
 
 async function uploadBatchSelected() {
   if (!isConfigured.value) {
-    openDrivePage();
+    openDrivePage(true);
     return;
   }
   const picked = filteredResources.value.filter((r) => selectedUrls.value.includes(r.url));
@@ -265,7 +277,7 @@ onMounted(async () => {
         >
           {{ sniffing ? '嗅探中...' : '重新嗅探' }}
         </button>
-        <button type="button" class="ctl-btn ctl-btn-primary" @click="openDrivePage">
+        <button type="button" class="ctl-btn ctl-btn-primary" @click="openDrivePage(false)">
           打开网盘
         </button>
       </div>
@@ -273,8 +285,15 @@ onMounted(async () => {
 
     <!-- Config Reminder -->
     <div v-if="!isConfigured" class="cfg-banner">
-      <span>尚未配置 Telegram Bot Token 与频道 Chat ID，请先打开网盘完成配置。</span>
-      <button type="button" class="ctl-btn ctl-btn-primary" @click="openDrivePage">去配置</button>
+      <div class="cfg-banner-text">
+        尚未配置 Telegram Bot，请先登录 Telegram 并完成 3 分钟初始化向导。
+      </div>
+      <div class="h-row">
+        <button type="button" class="ctl-btn" @click="openTelegramLogin">登录 Telegram</button>
+        <button type="button" class="ctl-btn ctl-btn-primary" @click="openDrivePage(true)">
+          打开引导配置
+        </button>
+      </div>
     </div>
 
     <!-- Filter & Target Folder -->
@@ -447,12 +466,11 @@ onMounted(async () => {
   border: 1px solid #fde68a;
   color: #92400e;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
 }
 
-.cfg-banner > span {
-  margin-right: 10px;
+.cfg-banner-text {
+  margin-bottom: 10px;
   line-height: 1.4;
 }
 
