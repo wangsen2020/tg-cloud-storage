@@ -34,6 +34,7 @@ import {
   trashFile
 } from '../storage/db';
 import { TelegramBotAdapter } from '../storage/adapters/telegram';
+import FileIcon from '../shared/FileIcon.vue';
 import SettingsDrawer from './components/SettingsDrawer.vue';
 import PreviewModal from './components/PreviewModal.vue';
 import UrlUploadModal from './components/UrlUploadModal.vue';
@@ -615,7 +616,10 @@ onBeforeUnmount(() => {
             :class="{ 'nav-active': activeNav === key }"
             @click="selectNav(key)"
           >
-            <span class="nav-label">{{ CATEGORY_LABELS[key] }}</span>
+            <span class="h-row nav-left">
+              <FileIcon :kind="key" :size="16" />
+              <span class="nav-label">{{ CATEGORY_LABELS[key] }}</span>
+            </span>
             <span class="nav-count">
               {{ key === 'trash' ? stats.trash : stats[key] }}
             </span>
@@ -623,19 +627,22 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="pool-card">
-          <div class="pool-title">已接入存储池</div>
+          <div class="pool-title">存储空间</div>
           <div class="pool-row">
             <span class="pool-name">Telegram 频道</span>
             <span class="pool-cap">∞ 无限</span>
+          </div>
+          <div class="pool-bar-track">
+            <div class="pool-bar-fill" :style="{ width: stats.all > 0 ? '24%' : '6%' }" />
           </div>
           <div class="pool-meta">
             已索引 {{ stats.all }} 个文件 · {{ formatBytes(stats.totalBytes) }}
           </div>
           <div class="pool-divider" />
-          <div class="pool-upcoming-title">多云聚合扩展（规划中）</div>
-          <div class="pool-upcoming-item">Google Drive 15GB · 规划中</div>
-          <div class="pool-upcoming-item">OneDrive 教育版 · 规划中</div>
+          <div class="pool-upcoming-title">扩展能力（规划中）</div>
+          <div class="pool-upcoming-item">Google Drive / OneDrive · 规划中</div>
           <div class="pool-upcoming-item">Cloudflare R2 / WebDAV · 规划中</div>
+          <div class="pool-upcoming-item">Cloudflare Workers 分享 · 规划中</div>
         </div>
       </aside>
 
@@ -838,7 +845,7 @@ onBeforeUnmount(() => {
             >
               <div class="col-check" />
               <div class="col-name clickable-name" @click="openFolder(folder.id!)">
-                <span class="badge-folder">目录</span>
+                <FileIcon kind="folder" :size="20" class="row-icon" />
                 <span class="name-text">{{ folder.name }}</span>
               </div>
               <div class="col-size">-</div>
@@ -866,9 +873,7 @@ onBeforeUnmount(() => {
                 />
               </div>
               <div class="col-name clickable-name" @click="handlePreview(file)">
-                <span class="badge-type" :class="`type-${file.category}`">
-                  {{ FILE_TYPE_TEXT[file.category] }}
-                </span>
+                <FileIcon :kind="file.category" :size="20" class="row-icon" />
                 <span class="name-text" :title="file.name">{{ file.name }}</span>
                 <span v-if="file.chunks.length > 1" class="chunk-tag">
                   {{ file.chunks.length }}片
@@ -919,7 +924,9 @@ onBeforeUnmount(() => {
               :key="`gdir_${folder.id}`"
               class="grid-card"
             >
-              <div class="grid-icon-box dir-box" @click="openFolder(folder.id!)">目录</div>
+              <div class="grid-icon-box dir-box" @click="openFolder(folder.id!)">
+                <FileIcon kind="folder" :size="38" />
+              </div>
               <div class="grid-title" :title="folder.name" @click="openFolder(folder.id!)">
                 {{ folder.name }}
               </div>
@@ -942,7 +949,7 @@ onBeforeUnmount(() => {
                 :class="`type-${file.category}`"
                 @click="handlePreview(file)"
               >
-                {{ FILE_TYPE_TEXT[file.category] }}
+                <FileIcon :kind="file.category" :size="38" />
               </div>
               <div class="grid-title" :title="file.name" @click="handlePreview(file)">
                 {{ file.name }}
@@ -1035,13 +1042,14 @@ onBeforeUnmount(() => {
 }
 
 .top-header {
-  height: 50px;
+  min-height: 50px;
   padding: 10px;
   background: #ffffff;
   border-bottom: 1px solid #e5e7eb;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   flex-shrink: 0;
 }
 
@@ -1181,6 +1189,20 @@ onBeforeUnmount(() => {
   color: #6b7280;
 }
 
+.pool-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #e5e7eb;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+
+.pool-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #06a7ff, #2563eb);
+}
+
 .pool-divider {
   height: 1px;
   background: #e5e7eb;
@@ -1221,6 +1243,12 @@ onBeforeUnmount(() => {
 
 .toolbar-left,
 .toolbar-right {
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.toolbar-left > *,
+.toolbar-right > * {
   margin-bottom: 10px;
 }
 
@@ -1276,8 +1304,7 @@ onBeforeUnmount(() => {
 .content-scroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: auto;
   position: relative;
 }
 
@@ -1318,6 +1345,7 @@ onBeforeUnmount(() => {
 .file-table {
   display: flex;
   flex-direction: column;
+  min-width: 720px;
 }
 
 .table-row {
@@ -1367,6 +1395,10 @@ onBeforeUnmount(() => {
 
 .clickable-name:hover .name-text {
   color: #06a7ff;
+}
+
+.row-icon {
+  margin-right: 10px;
 }
 
 .badge-folder,
@@ -1449,7 +1481,6 @@ onBeforeUnmount(() => {
 .grid-wrap {
   display: flex;
   flex-wrap: wrap;
-  margin: 0 -10px -10px 0;
 }
 
 .grid-card {
