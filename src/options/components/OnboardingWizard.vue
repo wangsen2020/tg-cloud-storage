@@ -133,19 +133,62 @@ async function handleVerifyToken() {
   }
 }
 
+async function fetchWebChatCandidates(): Promise<string[]> {
+  if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return [];
+  try {
+    const res = (await chrome.runtime.sendMessage({
+      type: 'GET_TG_WEB_CHAT_CANDIDATES'
+    })) as RuntimeResponse<string[]>;
+    return res?.ok && Array.isArray(res.data) ? res.data : [];
+  } catch {
+    return [];
+  }
+}
+
 async function handleDetectChats() {
   chatDetectError.value = null;
   detectingChats.value = true;
   try {
     const saved = await persistFields();
     const adapter = new TelegramBotAdapter(saved);
-    const list = await adapter.detectRecentChats();
+    const [updatesRes, candidates] = await Promise.all([
+      adapter.detectRecentChats().catch((err) => ({ err })),
+      fetchWebChatCandidates()
+    ]);
+
+    if (!Array.isArray(updatesRes) && candidates.length === 0) {
+      throw updatesRes.err;
+    }
+
+    const merged = new Map<string, DetectedChat>();
+    if (Array.isArray(updatesRes)) {
+      for (const item of updatesRes) {
+        merged.set(item.id, item);
+      }
+    }
+
+    for (const candId of candidates) {
+      if (merged.has(candId)) continue;
+      const resolved = await adapter.tryResolveChat(candId);
+      if (resolved) {
+        merged.set(resolved.id, resolved);
+      }
+    }
+
+    const list = Array.from(merged.values());
     detectedChats.value = list;
+
     if (list.length === 0) {
-      chatDetectError.value =
-        '暂未检测到频道消息，请确认已将 Bot 设为私有频道管理员并在频道内发送过至少一条消息（例如 "hello"）';
-    } else if (!chatId.value && list.length === 1) {
-      chatId.value = list[0].id;
+      if (candidates.length > 0) {
+        chatDetectError.value = `已在 Telegram Web 检测到频道（${candidates[0]}），但机器人尚无访问权限。请先将该机器人设为频道管理员（Administrators -> Add Admin）后再重试。`;
+      } else {
+        chatDetectError.value =
+          '暂未检测到频道。请在 Telegram Web 打开你的私有频道（确保已将 Bot 设为管理员并在频道发一条消息如 "hi"）后重试。';
+      }
+    } else if (!chatId.value) {
+      const preferred =
+        list.find((c) => c.type === 'channel' || c.type === 'supergroup') || list[0];
+      chatId.value = preferred.id;
       await persistFields();
     }
   } catch (err) {
@@ -541,6 +584,25 @@ onMounted(() => {
           <span class="ctl-label">建议 18 MB（自动分片突破 20MB 下载限制）</span>
         </div>
 
+        <div v-if="!botToken.trim() || !chatId.trim()" class="status-card card-warn">
+          <div class="warn-line">
+            {{
+              !botToken.trim()
+                ? '尚未填写 Bot Token，请先完成第 2 步。'
+                : '尚未填写频道 Chat ID，无法测试连接。请返回第 3 步点击「自动获取频道 Chat ID」或手动输入。'
+            }}
+          </div>
+          <div class="h-row">
+            <button
+              type="button"
+              class="ctl-btn ctl-btn-primary"
+              @click="step = !botToken.trim() ? 2 : 3"
+            >
+              {{ !botToken.trim() ? '前往第 2 步填写 Token' : '返回第 3 步自动获取 Chat ID' }}
+            </button>
+          </div>
+        </div>
+
         <div v-if="finalStatus" class="status-card" :class="finalStatus.ok ? 'card-ok' : 'card-err'">
           {{ finalStatus.text }}
         </div>
@@ -680,6 +742,10 @@ onMounted(() => {
   background: #fffbeb;
   border: 1px solid #fde68a;
   color: #92400e;
+}
+
+.warn-line {
+  margin-bottom: 8px;
 }
 
 .card-err {
