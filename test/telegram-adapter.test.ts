@@ -1,0 +1,150 @@
+import { describe, expect, it, vi } from 'vitest';
+import { TelegramBotAdapter } from '../src/storage/adapters/telegram';
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' }
+  });
+}
+
+describe('TelegramBotAdapter', () => {
+  it('tests connection using getMe and getChat', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ ok: true, result: { id: 1, username: 'my_drive_bot' } })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ ok: true, result: { id: -100123, title: 'My Private Cloud', type: 'channel' } })
+      );
+
+    const adapter = new TelegramBotAdapter(
+      { botToken: '123:ABC', chatId: '-100123', chunkSizeMB: 18 },
+      { fetchImpl: fetchMock }
+    );
+
+    const info = await adapter.testConnection();
+    expect(info).toEqual({
+      ok: true,
+      botUsername: '@my_drive_bot',
+      chatTitle: 'My Private Cloud'
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('splits files larger than chunkSizeMB into multiple chunks and merges on download', async () => {
+    // 11 MB blob with 5 MB chunk limit -> 3 chunks (5 + 5 + 1)
+    const size = 11 * 1024 * 1024;
+    const bytes = new Uint8Array(size);
+    bytes[0] = 65; // 'A'
+    bytes[5 * 1024 * 1024] = 66; // 'B'
+    bytes[10 * 1024 * 1024] = 67; // 'C'
+    const blob = new Blob([bytes], { type: 'application/octet-stream' });
+
+    const uploadedParts: Uint8Array[] = [];
+    let msgCounter = 100;
+
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/sendDocument')) {
+        const form = init?.body as FormData;
+        const doc = form.get('document') as File;
+        const buf = new Uint8Array(await doc.arrayBuffer());
+        uploadedParts.push(buf);
+        const idx = uploadedParts.length;
+        msgCounter += 1;
+        return jsonResponse({
+          ok: true,
+          result: {
+            message_id: msgCounter,
+            document: {
+              file_id: `file_${idx}`,
+              file_size: buf.byteLength,
+              file_name: doc.name
+            }
+          }
+        });
+      }
+      if (url.includes('/getFile?file_id=')) {
+        const id = url.split('file_id=')[1];
+        return jsonResponse({
+          ok: true,
+          result: { file_id: id, file_path: `docs/${id}.bin` }
+        });
+      }
+      if (url.includes('/file/bot123:ABC/docs/')) {
+        const match = /file_(\d+)\.bin/.exec(url);
+        const idx = Number(match?.[1] || 1) - 1;
+        return new Response(new Blob([uploadedParts[idx] as BlobPart]), { status: 200 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const adapter = new TelegramBotAdapter(
+      { botToken: '123:ABC', chatId: '-100123', chunkSizeMB: 5 },
+      { fetchImpl: fetchMock }
+    );
+
+    const progressMarks: number[] = [];
+    const chunks = await adapter.uploadBlob(
+      blob,
+      'lecture.mp4',
+      'video/mp4',
+      (p) => progressMarks.push(p)
+    );
+
+    expect(chunks).toHaveLength(3);
+    expect(chunks.map((c) => c.size)).toEqual([
+      5 * 1024 * 1024,
+      5 * 1024 * 1024,
+      1 * 1024 * 1024
+    ]);
+    expect(progressMarks[progressMarks.length - 1]).toBe(100);
+
+    const merged = await adapter.downloadChunks(chunks, 'video/mp4');
+    const mergedBytes = new Uint8Array(await merged.arrayBuffer());
+    expect(mergedBytes.byteLength).toBe(size);
+    expect(mergedBytes[0]).toBe(65);
+    expect(mergedBytes[5 * 1024 * 1024]).toBe(66);
+    expect(mergedBytes[10 * 1024 * 1024]).toBe(67);
+  });
+
+  it('retries on 429 retry_after and tolerates already-deleted messages', async () => {
+    let calls = 0;
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/sendDocument')) {
+        calls += 1;
+        if (calls === 1) {
+          return jsonResponse(
+            { ok: false, error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 1 } },
+            429
+          );
+        }
+        return jsonResponse({
+          ok: true,
+          result: { message_id: 501, document: { file_id: 'f501', file_size: 4 } }
+        });
+      }
+      if (url.endsWith('/deleteMessage')) {
+        return jsonResponse(
+          { ok: false, error_code: 400, description: 'Bad Request: message to delete not found' },
+          400
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const adapter = new TelegramBotAdapter(
+      { botToken: '123:ABC', chatId: '-100123', chunkSizeMB: 18 },
+      { fetchImpl: fetchMock }
+    );
+
+    const refs = await adapter.uploadBlob(new Blob(['test']), 'note.txt', 'text/plain');
+    expect(refs).toHaveLength(1);
+    expect(calls).toBe(2);
+
+    await expect(adapter.deleteChunks(refs)).resolves.toBeUndefined();
+  });
+});
