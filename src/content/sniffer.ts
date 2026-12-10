@@ -209,6 +209,31 @@ export function collectPageResources(doc: Document, win: Window): SniffedResourc
   return Array.from(map.values());
 }
 
+export function detectTelegramWebLogin(win: Window): { loggedIn: boolean; url: string } {
+  const url = win.location?.href || '';
+  try {
+    const ls = win.localStorage;
+    if (!ls) return { loggedIn: false, url };
+    const authKeys = [
+      'user_auth',
+      'account1',
+      'account2',
+      'dc1_auth_key',
+      'dc2_auth_key',
+      'dc3_auth_key',
+      'dc4_auth_key',
+      'dc5_auth_key'
+    ];
+    const loggedIn = authKeys.some((key) => {
+      const val = ls.getItem(key);
+      return Boolean(val && val !== 'null' && val !== 'undefined' && val !== '{}');
+    });
+    return { loggedIn, url };
+  } catch {
+    return { loggedIn: false, url };
+  }
+}
+
 if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === 'SNIFF_PAGE_RESOURCES') {
@@ -221,6 +246,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
           error: err instanceof Error ? err.message : '页面资源扫描失败'
         });
       }
+      return true;
+    }
+    if (message?.type === 'CHECK_TG_WEB_STATUS') {
+      sendResponse({ ok: true, data: detectTelegramWebLogin(window) });
       return true;
     }
     return false;

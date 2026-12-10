@@ -147,4 +147,45 @@ describe('TelegramBotAdapter', () => {
 
     await expect(adapter.deleteChunks(refs)).resolves.toBeUndefined();
   });
+
+  it('verifies bot token without chatId and detects unique recent chats from getUpdates', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ ok: true, result: { id: 99, username: 'study_drive_bot', first_name: 'Study' } })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          ok: true,
+          result: [
+            { update_id: 1, channel_post: { chat: { id: -100777888, title: 'My Private Cloud', type: 'channel' } } },
+            { update_id: 2, channel_post: { chat: { id: -100777888, title: 'My Private Cloud', type: 'channel' } } },
+            { update_id: 3, message: { chat: { id: 12345, username: 'alice', type: 'private' } } }
+          ]
+        })
+      );
+
+    const adapter = new TelegramBotAdapter(
+      { botToken: '999:XYZ', chatId: '', chunkSizeMB: 18 },
+      { fetchImpl: fetchMock }
+    );
+
+    const profile = await adapter.verifyBotToken();
+    expect(profile).toEqual({ id: 99, username: '@study_drive_bot', firstName: 'Study' });
+
+    const chats = await adapter.detectRecentChats();
+    expect(chats).toHaveLength(2);
+    expect(chats[0]).toEqual({
+      id: '-100777888',
+      title: 'My Private Cloud',
+      type: 'channel',
+      username: undefined
+    });
+    expect(chats[1]).toEqual({
+      id: '12345',
+      title: '@alice',
+      type: 'private',
+      username: '@alice'
+    });
+  });
 });

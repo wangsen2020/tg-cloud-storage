@@ -39,6 +39,7 @@ import SettingsDrawer from './components/SettingsDrawer.vue';
 import PreviewModal from './components/PreviewModal.vue';
 import UrlUploadModal from './components/UrlUploadModal.vue';
 import TransferToast from './components/TransferToast.vue';
+import OnboardingWizard from './components/OnboardingWizard.vue';
 
 type NavKey = 'all' | FileCategory | 'trash';
 
@@ -83,6 +84,8 @@ const notice = ref<{ ok: boolean; text: string } | null>(null);
 const settingsOpen = ref(false);
 const urlModalOpen = ref(false);
 const urlUploading = ref(false);
+const forceOnboarding = ref(false);
+const wizardSkipped = ref(false);
 
 const previewFile = ref<CloudFileRecord | null>(null);
 const previewBlob = ref<Blob | null>(null);
@@ -95,6 +98,9 @@ const snapshotInputRef = ref<HTMLInputElement | null>(null);
 
 const totalPages = computed(() => Math.max(1, Math.ceil(totalFiles.value / pageSize)));
 const isConfigured = computed(() => Boolean(config.value.botToken && config.value.chatId));
+const showOnboarding = computed(
+  () => !wizardSkipped.value && (!isConfigured.value || forceOnboarding.value)
+);
 const allSelected = computed(
   () => files.value.length > 0 && files.value.every((f) => f.id && selectedIds.value.includes(f.id))
 );
@@ -563,7 +569,36 @@ function handleRuntimeBroadcast(message: TransferBroadcastMessage) {
   }
 }
 
+function clearOnboardingQuery() {
+  if (typeof window !== 'undefined' && window.location.search.includes('onboarding=')) {
+    const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+  }
+}
+
+function handleOnboardingComplete() {
+  forceOnboarding.value = false;
+  wizardSkipped.value = true;
+  clearOnboardingQuery();
+  showNotice(true, '配置完成，欢迎使用 TG Cloud Drive！');
+  void refreshView();
+}
+
+function handleOnboardingSkip() {
+  forceOnboarding.value = false;
+  wizardSkipped.value = true;
+  clearOnboardingQuery();
+}
+
+function openOnboarding() {
+  wizardSkipped.value = false;
+  forceOnboarding.value = true;
+}
+
 onMounted(async () => {
+  if (typeof window !== 'undefined' && window.location.search.includes('onboarding=1')) {
+    forceOnboarding.value = true;
+  }
   config.value = await getConfig();
   unsubscribeCfg = subscribeConfig((next) => {
     config.value = next;
@@ -596,6 +631,7 @@ onBeforeUnmount(() => {
         <span class="conn-pill" :class="isConfigured ? 'conn-ok' : 'conn-warn'">
           {{ isConfigured ? 'Telegram 私有频道已绑定' : '未配置 Telegram Bot' }}
         </span>
+        <button type="button" class="ctl-btn" @click="openOnboarding">新手引导</button>
         <button type="button" class="ctl-btn" @click="triggerImportSnapshot">导入索引</button>
         <button type="button" class="ctl-btn ctl-btn-primary" @click="settingsOpen = true">
           存储配置
@@ -647,7 +683,15 @@ onBeforeUnmount(() => {
       </aside>
 
       <!-- Right Workspace -->
+      <OnboardingWizard
+        v-if="showOnboarding"
+        :config="config"
+        @updated="(next) => (config = next)"
+        @complete="handleOnboardingComplete"
+        @skip="handleOnboardingSkip"
+      />
       <main
+        v-else
         class="workspace"
         @dragover.prevent="draggingOver = true"
         @dragleave.prevent="draggingOver = false"
