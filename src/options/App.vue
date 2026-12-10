@@ -1087,7 +1087,7 @@ onBeforeUnmount(() => {
 
 .top-header {
   min-height: 50px;
-  padding: 10px;
+  padding: 10px 10px 0 10px;
   background: #ffffff;
   border-bottom: 1px solid #e5e7eb;
   display: flex;
@@ -1095,6 +1095,14 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   flex-wrap: wrap;
   flex-shrink: 0;
+}
+
+.top-header > .h-row {
+  flex-wrap: wrap;
+}
+
+.top-header > .h-row > * {
+  margin-bottom: 10px;
 }
 
 .brand-logo {
