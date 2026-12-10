@@ -12,6 +12,7 @@ export default defineConfig({
       input: {
         options: resolve(__dirname, 'options.html'),
         popup: resolve(__dirname, 'popup.html'),
+        guide: resolve(__dirname, 'guide.html'),
         background: resolve(__dirname, 'src/background/index.ts')
       },
       output: {

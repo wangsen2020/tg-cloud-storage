@@ -595,6 +595,14 @@ function openOnboarding() {
   forceOnboarding.value = true;
 }
 
+function openGuidePage() {
+  if (typeof chrome !== 'undefined' && chrome.tabs?.create && chrome.runtime?.getURL) {
+    void chrome.tabs.create({ url: chrome.runtime.getURL('guide.html') });
+  } else {
+    window.open('guide.html', '_blank', 'noopener');
+  }
+}
+
 onMounted(async () => {
   if (typeof window !== 'undefined' && window.location.search.includes('onboarding=1')) {
     forceOnboarding.value = true;
@@ -632,6 +640,7 @@ onBeforeUnmount(() => {
           {{ isConfigured ? 'Telegram 私有频道已绑定' : '未配置 Telegram Bot' }}
         </span>
         <button type="button" class="ctl-btn" @click="openOnboarding">新手引导</button>
+        <button type="button" class="ctl-btn" @click="openGuidePage">使用教程</button>
         <button type="button" class="ctl-btn" @click="triggerImportSnapshot">导入索引</button>
         <button type="button" class="ctl-btn ctl-btn-primary" @click="settingsOpen = true">
           存储配置
