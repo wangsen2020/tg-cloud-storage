@@ -6,6 +6,8 @@ import {
   type TransferTask
 } from '../shared/types';
 import type {
+  AutoSetupPayload,
+  AutoSetupResult,
   RuntimeRequest,
   RuntimeResponse,
   SniffResourcesResult,
@@ -323,6 +325,69 @@ async function getTelegramWebChatCandidates(): Promise<string[]> {
   return Array.from(candidates);
 }
 
+async function waitForTabComplete(tabId: number, timeoutMs = 15000): Promise<void> {
+  const existing = await chrome.tabs.get(tabId);
+  if (existing.status === 'complete') return;
+
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(listener);
+      reject(new Error('等待 Telegram Web K 加载超时'));
+    }, timeoutMs);
+
+    const listener = (updatedId: number, info: chrome.tabs.TabChangeInfo) => {
+      if (updatedId === tabId && info.status === 'complete') {
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(listener);
+        resolve();
+      }
+    };
+    chrome.tabs.onUpdated.addListener(listener);
+  });
+}
+
+async function runAutoSetupInTelegramTab(
+  payload: AutoSetupPayload,
+  callerTabId?: number
+): Promise<AutoSetupResult> {
+  const kTabs = await chrome.tabs.query({ url: 'https://web.telegram.org/k/*' });
+  let targetTab = kTabs[0];
+
+  if (!targetTab?.id) {
+    targetTab = await chrome.tabs.create({ url: 'https://web.telegram.org/k/', active: true });
+  } else {
+    await chrome.tabs.update(targetTab.id, { active: true });
+  }
+
+  if (!targetTab.id) {
+    throw new Error('无法打开 Telegram Web K 标签页');
+  }
+
+  await waitForTabComplete(targetTab.id);
+
+  try {
+    const res = (await chrome.tabs.sendMessage(targetTab.id, {
+      type: 'RUN_TG_WEB_AUTO_SETUP',
+      payload
+    })) as RuntimeResponse<AutoSetupResult> | undefined;
+
+    if (!res?.ok) {
+      throw new Error(res?.error || 'Telegram Web 自动配置执行失败');
+    }
+
+    if (callerTabId) {
+      await chrome.tabs.update(callerTabId, { active: true }).catch(() => {});
+    }
+    return res.data;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '自动配置失败';
+    if (msg.includes('Receiving end does not exist')) {
+      throw new Error('请先刷新一次已打开的 Telegram Web K 标签页后再试');
+    }
+    throw err;
+  }
+}
+
 if (typeof chrome !== 'undefined' && chrome.runtime) {
   chrome.runtime.onInstalled.addListener((details) => {
     setupContextMenus();
@@ -384,6 +449,18 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
           sendResponse({
             ok: false,
             error: err instanceof Error ? err.message : '提取频道候选 ID 失败'
+          })
+        );
+      return true;
+    }
+
+    if (message?.type === 'AUTO_SETUP_TG_WEB') {
+      runAutoSetupInTelegramTab(message.payload, _sender.tab?.id)
+        .then((data) => sendResponse({ ok: true, data }))
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            error: err instanceof Error ? err.message : '自动配置失败'
           })
         );
       return true;

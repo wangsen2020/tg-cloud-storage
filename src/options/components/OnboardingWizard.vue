@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
 import type { TgConfig } from '../../shared/types';
-import type { RuntimeResponse, TgWebLoginStatus } from '../../shared/messages';
+import type { AutoSetupResult, RuntimeResponse, TgWebLoginStatus } from '../../shared/messages';
 import {
   TelegramBotAdapter,
   type BotProfile,
@@ -25,71 +25,54 @@ const botToken = ref(props.config.botToken);
 const chatId = ref(props.config.chatId);
 const chunkSizeMB = ref(props.config.chunkSizeMB);
 
-// Step 1 state: Telegram login detection
-const checkingLogin = ref(false);
-const loginStatus = ref<TgWebLoginStatus>({ state: 'no_tab' });
-
-// Step 2 state: Bot token verification & unique username generator
-const verifyingToken = ref(false);
-const botProfile = ref<BotProfile | null>(null);
-const tokenError = ref<string | null>(null);
-const copiedUsername = ref(false);
-
-function makeRandomUsername(): string {
-  const rand = Math.random().toString(36).slice(2, 8);
-  return `tgdrive_${rand}_bot`;
+// Collision-free random naming helpers (TGVault_xxxx)
+function makeRandTag(): string {
+  return Math.random().toString(36).slice(2, 6).toUpperCase();
 }
 
-const suggestedUsername = ref(makeRandomUsername());
+const brandTag = ref(makeRandTag());
+const suggestedDisplayName = () => `TGVault_${brandTag.value}`;
+const suggestedUsername = () => `tgvault_${brandTag.value.toLowerCase()}_bot`;
+const suggestedChannelName = () => `TGVault_Drive_${brandTag.value}`;
+const copiedSuggestion = ref(false);
 
-function regenerateUsername() {
-  suggestedUsername.value = makeRandomUsername();
-  copiedUsername.value = false;
+function regenerateBrandNames() {
+  brandTag.value = makeRandTag();
+  copiedSuggestion.value = false;
 }
 
 async function copySuggestedUsername() {
   try {
-    await navigator.clipboard.writeText(suggestedUsername.value);
-    copiedUsername.value = true;
+    await navigator.clipboard.writeText(suggestedUsername());
+    copiedSuggestion.value = true;
     setTimeout(() => {
-      copiedUsername.value = false;
+      copiedSuggestion.value = false;
     }, 1800);
   } catch {
-    copiedUsername.value = false;
+    copiedSuggestion.value = false;
   }
 }
 
-// Step 3 state: Auto-detect private channel
+// One-click full automation state
+const autoRunning = ref(false);
+const autoStatus = ref<{ ok: boolean; text: string } | null>(null);
+
+// Step 1 state
+const checkingLogin = ref(false);
+const loginStatus = ref<TgWebLoginStatus>({ state: 'no_tab' });
+
+// Step 2 state
+const verifyingToken = ref(false);
+const botProfile = ref<BotProfile | null>(null);
+const tokenError = ref<string | null>(null);
+
+// Step 3 state
 const detectingChats = ref(false);
 const detectedChats = ref<DetectedChat[]>([]);
 const chatDetectError = ref<string | null>(null);
 const copiedBotUser = ref(false);
 
-async function ensureBotProfile() {
-  const token = botToken.value.trim();
-  if (!token || botProfile.value) return;
-  try {
-    const adapter = new TelegramBotAdapter({ botToken: token, chatId: '', chunkSizeMB: 18 });
-    botProfile.value = await adapter.verifyBotToken();
-  } catch {
-    // ignore silent lookup failure until user verifies explicitly
-  }
-}
-
-async function copyBotUsername() {
-  if (!botProfile.value?.username) return;
-  try {
-    await navigator.clipboard.writeText(botProfile.value.username);
-    copiedBotUser.value = true;
-    setTimeout(() => {
-      copiedBotUser.value = false;
-    }, 1800);
-  } catch {
-    copiedBotUser.value = false;
-  }
-}
-
-// Step 4 state: Final connection check
+// Step 4 state
 const testingConn = ref(false);
 const finalStatus = ref<{ ok: boolean; text: string } | null>(null);
 
@@ -121,6 +104,38 @@ function openExternal(url: string) {
   }
 }
 
+function openGuidePage() {
+  if (typeof chrome !== 'undefined' && chrome.tabs?.create && chrome.runtime?.getURL) {
+    void chrome.tabs.create({ url: chrome.runtime.getURL('guide.html') });
+  } else {
+    window.open('guide.html', '_blank', 'noopener');
+  }
+}
+
+async function ensureBotProfile() {
+  const token = botToken.value.trim();
+  if (!token || botProfile.value) return;
+  try {
+    const adapter = new TelegramBotAdapter({ botToken: token, chatId: '', chunkSizeMB: 18 });
+    botProfile.value = await adapter.verifyBotToken();
+  } catch {
+    // silent fallback until explicit verification
+  }
+}
+
+async function copyBotUsername() {
+  if (!botProfile.value?.username) return;
+  try {
+    await navigator.clipboard.writeText(botProfile.value.username);
+    copiedBotUser.value = true;
+    setTimeout(() => {
+      copiedBotUser.value = false;
+    }, 1800);
+  } catch {
+    copiedBotUser.value = false;
+  }
+}
+
 async function checkTgLogin() {
   checkingLogin.value = true;
   try {
@@ -131,15 +146,95 @@ async function checkTgLogin() {
     const res = (await chrome.runtime.sendMessage({
       type: 'CHECK_TG_WEB_LOGIN'
     })) as RuntimeResponse<TgWebLoginStatus>;
-    if (res?.ok && res.data) {
-      loginStatus.value = res.data;
-    } else {
-      loginStatus.value = { state: 'no_tab' };
-    }
+    loginStatus.value = res?.ok && res.data ? res.data : { state: 'no_tab' };
   } catch {
     loginStatus.value = { state: 'no_tab' };
   } finally {
     checkingLogin.value = false;
+  }
+}
+
+async function runAutoSetup(mode: 'full' | 'channel_only') {
+  autoRunning.value = true;
+  autoStatus.value = {
+    ok: true,
+    text:
+      mode === 'full'
+        ? '正在切换到 Telegram Web K 执行一步到位自动配置（创建 Bot + 建私有频道 + 加管理员），请勿关闭页面...'
+        : '正在切换到 Telegram Web K 自动新建私有频道并绑定当前机器人...'
+  };
+
+  try {
+    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+      throw new Error('需要在 Chrome 扩展环境中运行自动配置');
+    }
+
+    if (mode === 'channel_only') {
+      await ensureBotProfile();
+      if (!botProfile.value?.username) {
+        throw new Error('当前 Bot Token 无法读取机器人用户名，请先验证 Token 或选择全自动模式');
+      }
+    }
+
+    const res = (await chrome.runtime.sendMessage({
+      type: 'AUTO_SETUP_TG_WEB',
+      payload: {
+        mode,
+        botDisplayName: suggestedDisplayName(),
+        botUsername: suggestedUsername(),
+        channelName: suggestedChannelName(),
+        existingBotUsername: botProfile.value?.username
+      }
+    })) as RuntimeResponse<AutoSetupResult>;
+
+    if (!res?.ok) {
+      throw new Error(res?.error || '自动配置失败');
+    }
+
+    if (res.data.botToken) {
+      botToken.value = res.data.botToken;
+    }
+    const saved = await persistFields();
+    const adapter = new TelegramBotAdapter(saved);
+    if (!botProfile.value) {
+      botProfile.value = await adapter.verifyBotToken().catch(() => null);
+    }
+
+    // Resolve the newly created channel ID
+    let resolvedChat: DetectedChat | null = null;
+    for (const cand of res.data.chatCandidates) {
+      resolvedChat = await adapter.tryResolveChat(cand);
+      if (resolvedChat) break;
+    }
+    if (!resolvedChat) {
+      const updates = await adapter.detectRecentChats().catch(() => []);
+      resolvedChat =
+        updates.find((c) => c.type === 'channel' || c.type === 'supergroup') || updates[0] || null;
+    }
+
+    if (resolvedChat) {
+      chatId.value = resolvedChat.id;
+      await persistFields();
+      autoStatus.value = {
+        ok: true,
+        text: `一步到位配置成功！已绑定「${resolvedChat.title}」（${res.data.botUsername}），正在进入云盘...`
+      };
+      setTimeout(() => emit('complete'), 800);
+      return;
+    }
+
+    step.value = 3;
+    autoStatus.value = {
+      ok: false,
+      text: `Bot 与频道已创建，但暂未读取到频道 ID，请在第 3 步点击「自动获取频道 Chat ID」完成最后一步。`
+    };
+  } catch (err) {
+    autoStatus.value = {
+      ok: false,
+      text: err instanceof Error ? err.message : '自动配置未完成，请点击「打开详细图文教程」手动完成'
+    };
+  } finally {
+    autoRunning.value = false;
   }
 }
 
@@ -205,10 +300,13 @@ async function handleDetectChats() {
 
     if (list.length === 0) {
       if (candidates.length > 0) {
-        chatDetectError.value = `已在 Telegram Web 检测到频道（${candidates[0]}），但机器人尚无访问权限。请先将该机器人设为频道管理员（Administrators -> Add Admin）后再重试。`;
+        const botTip = botProfile.value?.username
+          ? `（请在管理员搜索 ${botProfile.value.username}，勿搜频道名）`
+          : '';
+        chatDetectError.value = `已在 Telegram Web 检测到频道（${candidates[0]}），但当前机器人尚无访问权限${botTip}。`;
       } else {
         chatDetectError.value =
-          '暂未检测到频道。请在 Telegram Web 打开你的私有频道（确保已将 Bot 设为管理员并在频道发一条消息如 "hi"）后重试。';
+          '暂未检测到频道，可点击上方「一键自动建频道」或在 Telegram Web 打开频道后重试。';
       }
     } else if (!chatId.value) {
       const preferred =
@@ -239,9 +337,7 @@ async function handleFinalTestAndEnter() {
       ok: true,
       text: `绑定成功！机器人 ${info.botUsername} 已连接至「${info.chatTitle}」`
     };
-    setTimeout(() => {
-      emit('complete');
-    }, 550);
+    setTimeout(() => emit('complete'), 550);
   } catch (err) {
     finalStatus.value = {
       ok: false,
@@ -275,20 +371,88 @@ onMounted(() => {
       <!-- Header -->
       <div class="wizard-head">
         <div class="wizard-title-col">
-          <h2 class="wizard-title">欢迎使用 TG Cloud Drive — 3 分钟接入免费无限云盘</h2>
+          <h2 class="wizard-title">欢迎使用 TG Cloud Drive — 一键接入免费无限私人云盘</h2>
           <div class="wizard-sub">
             所有凭证与文件只存在于你的浏览器与你自己的 Telegram 私有频道，不经过任何第三方服务器。
           </div>
         </div>
-        <button type="button" class="ctl-btn" @click="emit('skip')">跳过引导，先预览界面</button>
+        <div class="h-row">
+          <button type="button" class="ctl-btn" @click="openGuidePage">完整图文教程</button>
+          <button type="button" class="ctl-btn" @click="emit('skip')">跳过引导</button>
+        </div>
       </div>
 
-      <!-- 4-Step Tabs -->
+      <!-- One-Click Full Automation Card -->
+      <div class="auto-hero">
+        <div class="auto-head">
+          <span class="auto-title">一步到位全自动配置（推荐）</span>
+          <span class="auto-login-tag" :class="loginStatus.state === 'logged_in' ? 'tag-ok' : 'tag-warn'">
+            {{
+              checkingLogin
+                ? '正在检测 Telegram Web...'
+                : loginStatus.state === 'logged_in'
+                  ? 'Telegram Web 已登录'
+                  : '需先登录 Telegram Web K'
+            }}
+          </span>
+        </div>
+        <div class="auto-desc">
+          已登录 <code>web.telegram.org/k/</code> 后，插件可自动代你完成：向 <strong>@BotFather</strong> 申请专属机器人（<code>{{ suggestedUsername() }}</code>）→ 新建私有频道（<code>{{ suggestedChannelName() }}</code>）→ 添加机器人为管理员并绑定。
+        </div>
+        <div class="h-row action-row">
+          <button
+            type="button"
+            class="ctl-btn ctl-btn-primary"
+            :disabled="autoRunning"
+            @click="runAutoSetup('full')"
+          >
+            {{ autoRunning ? '正在自动配置中...' : '一键全自动配置（建 Bot + 建频道 + 绑定）' }}
+          </button>
+          <button
+            v-if="botToken.trim()"
+            type="button"
+            class="ctl-btn"
+            :disabled="autoRunning"
+            @click="runAutoSetup('channel_only')"
+          >
+            仅自动建频道并绑定当前 Bot
+          </button>
+          <button
+            type="button"
+            class="ctl-btn"
+            @click="openExternal('https://web.telegram.org/k/')"
+          >
+            打开 Telegram Web
+          </button>
+          <button
+            type="button"
+            class="ctl-btn"
+            :disabled="checkingLogin"
+            @click="checkTgLogin"
+          >
+            {{ checkingLogin ? '检测中...' : '检测登录态' }}
+          </button>
+        </div>
+        <div
+          v-if="autoStatus"
+          class="status-card auto-status"
+          :class="autoStatus.ok ? 'card-ok' : 'card-err'"
+        >
+          {{ autoStatus.text }}
+        </div>
+      </div>
+
+      <!-- Manual / Step-by-Step Tabs -->
+      <div class="manual-head">
+        <span class="manual-title">或按步骤手动配置 / 微调参数</span>
+        <button type="button" class="ctl-btn" @click="openGuidePage">查看独立详细图文教程</button>
+      </div>
+
       <div class="h-row step-bar">
         <button
           v-for="item in [
             { num: 1 as const, label: '1. 登录 Telegram' },
-            { num: 2 as const, label: '2. 创建 Bot' },
+            { num: 2 as const, label: '2. 填写 Bot Token' },
             { num: 3 as const, label: '3. 绑定私有频道' },
             { num: 4 as const, label: '4. 测试并启用' }
           ]"
@@ -302,56 +466,18 @@ onMounted(() => {
         </button>
       </div>
 
-      <!-- Step 1: Telegram Login Check -->
+      <!-- Step 1 -->
       <div v-if="step === 1" class="step-panel">
         <div class="panel-heading">
-          第 1 步：确认浏览器已登录 Telegram（若未登录请先登录）
+          第 1 步：确认浏览器已登录 Telegram Web K
           <GuideScreenshotTip
             src="./guides/tg-web-login.svg"
             title="Telegram Web Login Screen (English UI)"
           />
         </div>
         <div class="panel-desc">
-          接下来需要向 <strong>@BotFather</strong> 申请免费机器人，并新建一个私有频道作为你的云盘仓库。如果你在手机或桌面端已登录 Telegram 也可直接进入下一步。
+          打开 <code>https://web.telegram.org/k/</code> 扫码或用手机号登录。完成后可直接使用上方「一键全自动配置」，或继续按下方第 2～4 步手动填入参数。
         </div>
-
-        <div
-          class="status-card"
-          :class="{
-            'card-ok': loginStatus.state === 'logged_in',
-            'card-warn': loginStatus.state !== 'logged_in'
-          }"
-        >
-          <template v-if="checkingLogin">正在检测当前浏览器中的 Telegram Web 登录状态...</template>
-          <template v-else-if="loginStatus.state === 'logged_in'">
-            已检测到你已在浏览器登录 Telegram Web（{{ loginStatus.url }}），可以直接创建 Bot。
-          </template>
-          <template v-else-if="loginStatus.state === 'not_logged_in'">
-            检测到已打开 Telegram Web，但尚未完成账号登录，请先扫码或输入手机号登录。
-          </template>
-          <template v-else-if="loginStatus.state === 'need_refresh'">
-            检测到已打开 Telegram Web 标签页，刷新该标签页即可读取登录态，或直接去对话 @BotFather。
-          </template>
-          <template v-else>
-            尚未检测到已打开的 Telegram Web 登录会话。点击下方按钮打开网页版扫码登录（如使用桌面客户端也可直接点击下一步）。
-          </template>
-        </div>
-
-        <div v-if="botProfile" class="h-row form-line">
-          <label class="ctl-label field-label" for="ob-my-bot-user">你的机器人</label>
-          <input
-            id="ob-my-bot-user"
-            :value="botProfile.username"
-            readonly
-            type="text"
-            class="ctl-input field-input"
-          />
-          <button type="button" class="ctl-btn" @click="copyBotUsername">
-            {{ copiedBotUser ? '已复制' : '复制 @用户名' }}
-          </button>
-          <span class="ctl-label hint-warn">加管理员时请搜此 @用户名（勿搜频道名）</span>
-        </div>
-
         <div class="h-row action-row">
           <button
             type="button"
@@ -360,117 +486,40 @@ onMounted(() => {
           >
             打开 Telegram Web 登录
           </button>
-          <button
-            type="button"
-            class="ctl-btn"
-            :disabled="checkingLogin"
-            @click="checkTgLogin"
-          >
-            {{ checkingLogin ? '检测中...' : '重新检测登录状态' }}
-          </button>
-          <button type="button" class="ctl-btn" @click="step = 2">
-            {{ loginStatus.state === 'logged_in' ? '下一步：创建 Bot' : '我已登录客户端，下一步' }}
-          </button>
+          <button type="button" class="ctl-btn" @click="step = 2">下一步：填写 Bot Token</button>
         </div>
       </div>
 
-      <!-- Step 2: Create Bot & Verify Token -->
+      <!-- Step 2 -->
       <div v-else-if="step === 2" class="step-panel">
         <div class="panel-heading">
-          第 2 步：向 @BotFather 免费创建一个云盘机器人
+          第 2 步：创建机器人并粘贴 HTTP API Token
           <GuideScreenshotTip
             src="./guides/botfather-token.svg"
             title="@BotFather: /newbot & Copy HTTP API Token"
           />
         </div>
-        <div class="guide-list">
-          <div class="guide-item">1. 点击下方按钮打开 <strong>@BotFather</strong>，点击 Start 后发送 <code>/newbot</code>。</div>
-          <div class="guide-item">
-            2. <strong>第 1 问（显示名称）</strong>：随便起个好记的名字（可中文、可重复，例如 <code>我的私人云盘</code>）。
-          </div>
-          <div class="guide-item">
-            3. <strong>第 2 问（全网唯一用户名）</strong>：必须纯英文/数字/下划线且以 <code>bot</code> 结尾（可直接复制下方随机生成的用户名）。
-          </div>
-          <div class="guide-item">
-            4. 收到带 <code>Use this token to access the HTTP API</code> 的回复后，复制 Token 粘贴到下方并验证。
-            <GuideScreenshotTip
-              src="./guides/botfather-token.svg"
-              title="Where to find and copy HTTP API Token in @BotFather"
-            />
-          </div>
-        </div>
 
         <div class="h-row form-line">
-          <label class="ctl-label field-label" for="ob-rand-username">推荐用户名</label>
+          <label class="ctl-label field-label" for="ob-rand-username">防重名推荐</label>
           <input
             id="ob-rand-username"
-            :value="suggestedUsername"
+            :value="suggestedUsername()"
             readonly
             type="text"
             class="ctl-input field-input"
           />
           <button type="button" class="ctl-btn" @click="copySuggestedUsername">
-            {{ copiedUsername ? '已复制' : '复制用户名' }}
+            {{ copiedSuggestion ? '已复制' : '复制用户名' }}
           </button>
-          <button type="button" class="ctl-btn" @click="regenerateUsername">换一个</button>
-        </div>
-
-        <div v-if="botProfile" class="h-row form-line">
-          <label class="ctl-label field-label" for="ob-my-bot-user">你的机器人</label>
-          <input
-            id="ob-my-bot-user"
-            :value="botProfile.username"
-            readonly
-            type="text"
-            class="ctl-input field-input"
-          />
-          <button type="button" class="ctl-btn" @click="copyBotUsername">
-            {{ copiedBotUser ? '已复制' : '复制 @用户名' }}
-          </button>
-          <span class="ctl-label hint-warn">加管理员时请搜此 @用户名（勿搜频道名）</span>
-        </div>
-
-        <div class="h-row action-row">
+          <button type="button" class="ctl-btn" @click="regenerateBrandNames">换一组</button>
           <button
             type="button"
-            class="ctl-btn ctl-btn-primary"
+            class="ctl-btn"
             @click="openExternal('https://web.telegram.org/k/#@BotFather')"
           >
-            在 Telegram Web 打开 @BotFather
+            打开 @BotFather
           </button>
-        </div>
-
-        <!-- @BotFather Chat Preview Diagram -->
-        <div class="preview-diagram">
-          <div class="diagram-title">@BotFather 对话关键步骤示意（照着发 3 条消息）</div>
-          <div class="bubble-row bubble-me">
-            <span class="bubble-tag">你</span>
-            <span class="bubble-text"><code>/newbot</code></span>
-          </div>
-          <div class="bubble-row bubble-bot">
-            <span class="bubble-tag">BotFather</span>
-            <span class="bubble-text">... Please <strong>choose a name</strong> for your bot.</span>
-          </div>
-          <div class="bubble-row bubble-me">
-            <span class="bubble-tag">你</span>
-            <span class="bubble-text"><code>我的私人云盘</code>（显示名，可中文）</span>
-          </div>
-          <div class="bubble-row bubble-bot">
-            <span class="bubble-tag">BotFather</span>
-            <span class="bubble-text">
-              ... <strong>choose a username</strong> ... It must <strong>end in `bot`</strong>.
-            </span>
-          </div>
-          <div class="bubble-row bubble-me">
-            <span class="bubble-tag">你</span>
-            <span class="bubble-text"><code>{{ suggestedUsername }}</code>（唯一用户名）</span>
-          </div>
-          <div class="bubble-row bubble-bot">
-            <span class="bubble-tag">BotFather</span>
-            <span class="bubble-text">
-              Done! <strong>Use this token to access the HTTP API:</strong> <code>123456:AAH...</code>
-            </span>
-          </div>
         </div>
 
         <div class="h-row form-line">
@@ -507,52 +556,14 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Step 3: Create Private Channel & Auto-Detect Chat ID -->
+      <!-- Step 3 -->
       <div v-else-if="step === 3" class="step-panel">
         <div class="panel-heading">
-          第 3 步：新建私有频道并自动识别频道 Chat ID
+          第 3 步：绑定私有频道与管理员权限
           <GuideScreenshotTip
-            src="./guides/tg-private-channel.svg"
-            title="Create Private Channel, Add Bot as Admin & Send 'hi'"
+            src="./guides/tg-channel-admin.svg"
+            title="5 Steps: Pencil Edit -> Administrators -> Blue Person+ -> Search Bot -> Checkmark"
           />
-        </div>
-        <div class="guide-list">
-          <div class="guide-item">
-            1. 在 Telegram 新建一个 <strong>私有频道（Private Channel）</strong>，例如命名为「我的私人云盘」。
-            <GuideScreenshotTip
-              src="./guides/tg-private-channel.svg"
-              title="Step 1: New Channel -> Private Channel"
-            />
-          </div>
-          <div class="guide-item">
-            2. 点频道顶部标题打开 <strong>Channel Info</strong> → 点右上角 <strong>铅笔编辑 (✎)</strong> → 下拉点 <strong>Administrators</strong> → 点右下角蓝底人物+按钮搜索机器人并点右上角 <strong>蓝色对勾 (✓)</strong> 保存。
-            <GuideScreenshotTip
-              src="./guides/tg-channel-admin.svg"
-              title="5 Steps: Pencil Edit -> Scroll to Administrators -> Blue Person+ -> Search Bot -> Top-Right Checkmark"
-            />
-          </div>
-          <div class="guide-item">
-            3. 在该频道内<strong>任意发送一条消息</strong>（如 <code>hello</code>），再点击下方「自动获取频道 Chat ID」。
-            <GuideScreenshotTip
-              src="./guides/tg-private-channel.svg"
-              title="Step 3: Send a message in channel & Auto-Detect Chat ID"
-            />
-          </div>
-        </div>
-
-        <div class="preview-diagram">
-          <div class="diagram-title">Telegram Web 操作关键词路径示意</div>
-          <div class="path-steps">
-            <span class="path-chip">1. New Channel（新建频道）</span>
-            <span class="path-arrow">→</span>
-            <span class="path-chip">2. Private（私有频道）</span>
-            <span class="path-arrow">→</span>
-            <span class="path-chip">3. Header &gt; Pencil (✎) &gt; Administrators</span>
-            <span class="path-arrow">→</span>
-            <span class="path-chip">4. Blue Person+ &gt; Search Bot &gt; Top-Right ✓</span>
-            <span class="path-arrow">→</span>
-            <span class="path-chip">5. 频道内发 <code>hi</code></span>
-          </div>
         </div>
 
         <div v-if="botProfile" class="h-row form-line">
@@ -582,11 +593,12 @@ onMounted(() => {
           <button
             type="button"
             class="ctl-btn"
-            @click="openExternal('https://web.telegram.org/k/')"
+            :disabled="autoRunning || !botToken.trim()"
+            @click="runAutoSetup('channel_only')"
           >
-            在 Telegram Web 打开
+            {{ autoRunning ? '自动建频道中...' : '自动建频道并加此机器人' }}
           </button>
-          <span v-if="!botToken.trim()" class="ctl-label hint-warn">请先完成第 2 步填写 Bot Token</span>
+          <button type="button" class="ctl-btn" @click="openGuidePage">手动操作图文教程</button>
         </div>
 
         <div v-if="detectedChats.length > 0" class="chat-list">
@@ -634,7 +646,7 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Step 4: Final Test & Enter Drive -->
+      <!-- Step 4 -->
       <div v-else class="step-panel">
         <div class="panel-heading">第 4 步：测试连通性并启用你的云盘</div>
         <div class="summary-box">
@@ -667,8 +679,8 @@ onMounted(() => {
           <div class="warn-line">
             {{
               !botToken.trim()
-                ? '尚未填写 Bot Token，请先完成第 2 步。'
-                : '尚未填写频道 Chat ID，无法测试连接。请返回第 3 步点击「自动获取频道 Chat ID」或手动输入。'
+                ? '尚未填写 Bot Token，请先使用上方一键自动配置或在第 2 步填写。'
+                : '尚未填写频道 Chat ID，无法测试连接。请返回第 3 步自动建频道或获取 Chat ID。'
             }}
           </div>
           <div class="h-row">
@@ -677,7 +689,7 @@ onMounted(() => {
               class="ctl-btn ctl-btn-primary"
               @click="step = !botToken.trim() ? 2 : 3"
             >
-              {{ !botToken.trim() ? '前往第 2 步填写 Token' : '返回第 3 步自动获取 Chat ID' }}
+              {{ !botToken.trim() ? '前往第 2 步填写 Token' : '返回第 3 步获取 Chat ID' }}
             </button>
           </div>
         </div>
@@ -718,7 +730,7 @@ onMounted(() => {
 
 .wizard-card {
   width: 100%;
-  max-width: 780px;
+  max-width: 820px;
   min-width: 0;
   background: #ffffff;
   border: 1px solid #e5e7eb;
@@ -757,9 +769,72 @@ onMounted(() => {
   color: #6b7280;
 }
 
+.auto-hero {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.auto-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.auto-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0369a1;
+  margin-right: 10px;
+}
+
+.auto-login-tag {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+
+.tag-ok {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.tag-warn {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.auto-desc {
+  color: #0c4a6e;
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+
+.auto-status {
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
+.manual-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.manual-title {
+  font-weight: 600;
+  color: #374151;
+}
+
 .step-bar {
   flex-wrap: wrap;
-  margin-bottom: 10px;
+  margin-bottom: 0;
 }
 
 .step-tab {
@@ -784,24 +859,6 @@ onMounted(() => {
   color: #4b5563;
   line-height: 1.6;
   margin-bottom: 10px;
-}
-
-.guide-list {
-  background: #f0f9ff;
-  border: 1px solid #bae6fd;
-  border-radius: 8px;
-  padding: 10px;
-  margin-bottom: 10px;
-  color: #0369a1;
-}
-
-.guide-item {
-  line-height: 1.6;
-  margin-bottom: 4px;
-}
-
-.guide-item:last-child {
-  margin-bottom: 0;
 }
 
 .status-card {
@@ -835,11 +892,11 @@ onMounted(() => {
 
 .action-row {
   flex-wrap: wrap;
-  margin-bottom: 10px;
+  margin-bottom: 0;
 }
 
 .action-row > * {
-  margin-bottom: 0;
+  margin-bottom: 10px;
 }
 
 .form-line {
@@ -852,7 +909,7 @@ onMounted(() => {
 }
 
 .field-label {
-  width: 98px;
+  width: 84px;
 }
 
 .field-input {
@@ -925,80 +982,6 @@ onMounted(() => {
 .summary-k {
   font-weight: 600;
   color: #374151;
-}
-
-.preview-diagram {
-  background: #f8fafc;
-  border: 1px dashed #cbd5e1;
-  border-radius: 8px;
-  padding: 10px;
-  margin-bottom: 10px;
-}
-
-.diagram-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: #334155;
-  margin-bottom: 8px;
-}
-
-.bubble-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 4px 8px;
-  border-radius: 6px;
-  margin-bottom: 6px;
-  font-size: 11px;
-}
-
-.bubble-row:last-child {
-  margin-bottom: 0;
-}
-
-.bubble-me {
-  background: #dcfce7;
-  color: #14532d;
-}
-
-.bubble-bot {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  color: #1e293b;
-}
-
-.bubble-tag {
-  font-weight: 700;
-  margin-right: 8px;
-  flex-shrink: 0;
-}
-
-.bubble-text {
-  line-height: 1.4;
-}
-
-.path-steps {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.path-chip {
-  background: #ffffff;
-  border: 1px solid #bae6fd;
-  color: #0369a1;
-  border-radius: 6px;
-  padding: 4px 8px;
-  font-size: 11px;
-  margin-right: 6px;
-  margin-bottom: 6px;
-}
-
-.path-arrow {
-  color: #64748b;
-  margin-right: 6px;
-  margin-bottom: 6px;
-  font-weight: 700;
 }
 
 .nav-row {

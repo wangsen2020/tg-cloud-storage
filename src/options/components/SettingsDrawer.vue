@@ -66,6 +66,13 @@ async function handleTestConnection() {
     testing.value = false;
   }
 }
+function openGuidePage() {
+  if (typeof chrome !== 'undefined' && chrome.tabs?.create && chrome.runtime?.getURL) {
+    void chrome.tabs.create({ url: chrome.runtime.getURL('guide.html') });
+  } else {
+    window.open('guide.html', '_blank', 'noopener');
+  }
+}
 </script>
 
 <template>
@@ -73,7 +80,10 @@ async function handleTestConnection() {
     <div class="drawer-panel">
       <div class="modal-header">
         <h3 class="modal-title">Telegram 存储配置</h3>
-        <button type="button" class="ctl-btn" @click="emit('close')">关闭</button>
+        <div class="h-row">
+          <button type="button" class="ctl-btn" @click="openGuidePage">详细教程</button>
+          <button type="button" class="ctl-btn" @click="emit('close')">关闭</button>
+        </div>
       </div>
 
       <div class="drawer-body">

@@ -36,7 +36,7 @@
 
   <!-- 3. User: Display Name -->
   <rect x="614" y="176" width="184" height="32" rx="12" fill="#EEFFDE"/>
-  <text x="630" y="196" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13">My Cloud Drive</text>
+  <text x="630" y="196" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13">TGVault_9F4K</text>
   <text x="760" y="201" fill="#4FAE4E" font-family="Segoe UI, Arial, sans-serif" font-size="10">15:52</text>
 
   <!-- 4. BotFather: choose a username -->
@@ -47,13 +47,13 @@
 
   <!-- 5. User: Unique Username -->
   <rect x="598" y="282" width="200" height="32" rx="12" fill="#EEFFDE"/>
-  <text x="614" y="302" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">tgdrive_a9k2_bot</text>
+  <text x="614" y="302" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">tgvault_9f4k_bot</text>
   <text x="760" y="307" fill="#4FAE4E" font-family="Segoe UI, Arial, sans-serif" font-size="10">15:54</text>
 
   <!-- 6. BotFather: Token Reply -->
   <rect x="110" y="322" width="452" height="154" rx="12" fill="#FFFFFF"/>
   <text x="126" y="344" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13">Done! Congratulations on your new bot. You will find it at</text>
-  <text x="126" y="362" fill="#2563EB" font-family="Segoe UI, Arial, sans-serif" font-size="13">t.me/tgdrive_a9k2_bot</text>
+  <text x="126" y="362" fill="#2563EB" font-family="Segoe UI, Arial, sans-serif" font-size="13">t.me/tgvault_9f4k_bot</text>
   <text x="126" y="392" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13">Use this token to access the HTTP API:</text>
 
   <!-- Token Box Highlighted in Red -->
