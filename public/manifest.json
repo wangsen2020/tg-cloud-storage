@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "TG Cloud Drive - 免费 Telegram 聚合云盘",
   "short_name": "TG Cloud",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "将 Telegram 变成免费无限私人云盘，一键嗅探并上传网页图片、视频与文档。",
   "permissions": [
     "storage",
@@ -47,5 +47,5 @@
       "run_at": "document_idle"
     }
   ],
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsDAuoe4spGyH7ctSRk+DNveT8d9EyjYjeids8QxxCCcGKlBVLj7jqM7kq241ybAkC0/5TjBTlsQr7wemdeROS5bu1dCNoAY63nP9tciw/i+PGKbKNl9AxMLzniG+o819H+Zxv9ijz93XQxMwOqc3qbHjJ/7P3UaOiB9SJg3kzbfoYTXn+CUlk4U6XCkB5XH6MofEMuowqiPXKP0Rm5eZC1eJRcEnx+jju3LzboMNKJHMqpHyjzI/5yKXjO5QLqq5r//9dJ+4JJgJiZRRYDHbyuFAIztSF9pz6UOyocol2JsyP4pzJhaAUo55/k4xNtIvRUVYVKdF+wldFv45NVKGlwIDAQAB"
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAw70XKChkJ36Ej/dLafrjXTdOCE9jeH65sdy9Xf01WGPTozFIaM6d+OlG0fl6SnXAJqvC8mFcb4KalFX5nHld7jH2Zu1IT1xG9lK99PZ/hAI5bydHoTh5QHRLGKz5M6H8AtAIXy3317hUk/7Z0zObgJC7/R4pfNLZ4prdj6ulzaW5hWnTpfmKxqS50fBS+cm9369Y75KphIvbdO3n3sxzAJeThx3wuTLVpyC/YIXbQs1Dimflw5YzoI2E8kA4IpQSrUhmmvmCgRfYSihSzfqXsGkjI3FYGn63YcvcMLvfJXRb7IcMSAnKm/47EsaKtHTIugR2N5bC8kh2J56hBH5DPwIDAQAB"
 }
