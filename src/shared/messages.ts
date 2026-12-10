@@ -18,6 +18,7 @@ export type RuntimeRequest =
   | { type: 'SNIFF_PAGE_RESOURCES' }
   | { type: 'CHECK_TG_WEB_STATUS' }
   | { type: 'CHECK_TG_WEB_LOGIN' }
+  | { type: 'GET_TG_WEB_CHAT_CANDIDATES' }
   | { type: 'GET_TAB_SNIFFED_RESOURCES'; tabId: number }
   | { type: 'UPLOAD_URL_TO_TG'; payload: UploadResourcePayload }
   | { type: 'BATCH_UPLOAD_URLS_TO_TG'; payload: { items: UploadResourcePayload[]; folderId?: number } };

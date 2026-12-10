@@ -292,6 +292,37 @@ async function checkTelegramWebLoginStatus(): Promise<TgWebLoginStatus> {
   return { state: 'not_logged_in', tabId: tab.id, url: tab.url };
 }
 
+async function getTelegramWebChatCandidates(): Promise<string[]> {
+  const tabs = await chrome.tabs.query({ url: 'https://web.telegram.org/*' });
+  const candidates = new Set<string>();
+  for (const tab of tabs) {
+    if (!tab.url) continue;
+    try {
+      const hash = new URL(tab.url).hash.replace(/^#/, '');
+      if (!hash) continue;
+      // Telegram Web K represents channels as #-5917764703 (Bot API uses -1005917764703)
+      const negNum = /^-(\d+)$/.exec(hash);
+      if (negNum) {
+        const digits = negNum[1];
+        if (digits.startsWith('100') && digits.length > 10) {
+          candidates.add(`-${digits}`);
+        } else {
+          candidates.add(`-100${digits}`);
+          candidates.add(`-${digits}`);
+        }
+        continue;
+      }
+      const userMatch = /^@?([A-Za-z0-9_]{5,})$/.exec(hash);
+      if (userMatch && userMatch[1].toLowerCase() !== 'botfather') {
+        candidates.add(`@${userMatch[1]}`);
+      }
+    } catch {
+      // ignore invalid tab URLs
+    }
+  }
+  return Array.from(candidates);
+}
+
 if (typeof chrome !== 'undefined' && chrome.runtime) {
   chrome.runtime.onInstalled.addListener((details) => {
     setupContextMenus();
@@ -341,6 +372,18 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
           sendResponse({
             ok: false,
             error: err instanceof Error ? err.message : '登录状态检测失败'
+          })
+        );
+      return true;
+    }
+
+    if (message?.type === 'GET_TG_WEB_CHAT_CANDIDATES') {
+      getTelegramWebChatCandidates()
+        .then((data) => sendResponse({ ok: true, data }))
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            error: err instanceof Error ? err.message : '提取频道候选 ID 失败'
           })
         );
       return true;
