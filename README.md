@@ -27,7 +27,7 @@
 
 - **Phase 1（当前）**：Telegram Bot 分片存储 + 网页媒体/文档嗅探 + 完整云盘 UI + 索引快照备份。
 - **Phase 2**：一键 OAuth 聚合免费云空间（Google Drive 15GB + OneDrive / 教育版 100GB~1TB + Dropbox + Cloudflare R2 10GB + WebDAV/AList），形成统一存储池与智能溢出路由。
-- **Phase 3**：基于 `share.goodexts.com` 的零知识加密分享展示中转页（浏览器端直连解析与一键转存，不经过中转服务器存储文件实体）。
+- **Phase 3**：支持用户通过自己的 Cloudflare 免费账号一键部署个人分享 Worker（`*.workers.dev` / 自有域名）作为分享展示与直链中转节点；项目方仅提供纯客户端插件本身，不托管、不中转任何用户数据。
 
 > 详细产品设计、商业化分析与架构规划见 [docs/产品规划/1. TG聚合云盘插件产品方案与商业战略规划_20261210_1456_wangsen.md](./docs/产品规划/1.%20TG聚合云盘插件产品方案与商业战略规划_20261210_1456_wangsen.md)。
 
