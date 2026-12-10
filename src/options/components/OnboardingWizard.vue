@@ -8,6 +8,7 @@ import {
   type DetectedChat
 } from '../../storage/adapters/telegram';
 import { saveConfig } from '../../storage/config';
+import GuideScreenshotTip from './GuideScreenshotTip.vue';
 
 const props = defineProps<{
   config: TgConfig;
@@ -226,7 +227,13 @@ onMounted(() => {
 
       <!-- Step 1: Telegram Login Check -->
       <div v-if="step === 1" class="step-panel">
-        <div class="panel-heading">第 1 步：确认浏览器已登录 Telegram（若未登录请先登录）</div>
+        <div class="panel-heading">
+          第 1 步：确认浏览器已登录 Telegram（若未登录请先登录）
+          <GuideScreenshotTip
+            src="./guides/tg-web-login.svg"
+            title="Telegram Web Login Screen (English UI)"
+          />
+        </div>
         <div class="panel-desc">
           接下来需要向 <strong>@BotFather</strong> 申请免费机器人，并新建一个私有频道作为你的云盘仓库。如果你在手机或桌面端已登录 Telegram 也可直接进入下一步。
         </div>
@@ -277,7 +284,13 @@ onMounted(() => {
 
       <!-- Step 2: Create Bot & Verify Token -->
       <div v-else-if="step === 2" class="step-panel">
-        <div class="panel-heading">第 2 步：向 @BotFather 免费创建一个云盘机器人</div>
+        <div class="panel-heading">
+          第 2 步：向 @BotFather 免费创建一个云盘机器人
+          <GuideScreenshotTip
+            src="./guides/botfather-token.svg"
+            title="@BotFather: /newbot & Copy HTTP API Token"
+          />
+        </div>
         <div class="guide-list">
           <div class="guide-item">1. 点击下方按钮打开 <strong>@BotFather</strong>，点击 Start 后发送 <code>/newbot</code>。</div>
           <div class="guide-item">
@@ -286,7 +299,13 @@ onMounted(() => {
           <div class="guide-item">
             3. <strong>第 2 问（全网唯一用户名）</strong>：必须纯英文/数字/下划线且以 <code>bot</code> 结尾（可直接复制下方随机生成的用户名）。
           </div>
-          <div class="guide-item">4. 收到带 <code>Use this token to access the HTTP API</code> 的回复后，复制 Token 粘贴到下方并验证。</div>
+          <div class="guide-item">
+            4. 收到带 <code>Use this token to access the HTTP API</code> 的回复后，复制 Token 粘贴到下方并验证。
+            <GuideScreenshotTip
+              src="./guides/botfather-token.svg"
+              title="Where to find and copy HTTP API Token in @BotFather"
+            />
+          </div>
         </div>
 
         <div class="h-row form-line">
@@ -383,11 +402,35 @@ onMounted(() => {
 
       <!-- Step 3: Create Private Channel & Auto-Detect Chat ID -->
       <div v-else-if="step === 3" class="step-panel">
-        <div class="panel-heading">第 3 步：新建私有频道并自动识别频道 Chat ID</div>
+        <div class="panel-heading">
+          第 3 步：新建私有频道并自动识别频道 Chat ID
+          <GuideScreenshotTip
+            src="./guides/tg-private-channel.svg"
+            title="Create Private Channel, Add Bot as Admin & Send 'hi'"
+          />
+        </div>
         <div class="guide-list">
-          <div class="guide-item">1. 在 Telegram 新建一个 <strong>私有频道（Private Channel）</strong>，例如命名为「我的私人云盘」。</div>
-          <div class="guide-item">2. 进入频道设置 → <strong>管理员（Administrators）</strong> → 添加你刚创建的机器人（保留发消息权限）。</div>
-          <div class="guide-item">3. 在该频道内<strong>任意发送一条消息</strong>（如 <code>hello</code>），再点击下方「自动获取频道 Chat ID」。</div>
+          <div class="guide-item">
+            1. 在 Telegram 新建一个 <strong>私有频道（Private Channel）</strong>，例如命名为「我的私人云盘」。
+            <GuideScreenshotTip
+              src="./guides/tg-private-channel.svg"
+              title="Step 1: New Channel -> Private Channel"
+            />
+          </div>
+          <div class="guide-item">
+            2. 进入频道设置 → <strong>管理员（Administrators）</strong> → 添加你刚创建的机器人（保留发消息权限）。
+            <GuideScreenshotTip
+              src="./guides/tg-private-channel.svg"
+              title="Step 2: Channel Info -> Administrators -> Add Admin"
+            />
+          </div>
+          <div class="guide-item">
+            3. 在该频道内<strong>任意发送一条消息</strong>（如 <code>hello</code>），再点击下方「自动获取频道 Chat ID」。
+            <GuideScreenshotTip
+              src="./guides/tg-private-channel.svg"
+              title="Step 3: Send a message in channel & Auto-Detect Chat ID"
+            />
+          </div>
         </div>
 
         <div class="preview-diagram">
