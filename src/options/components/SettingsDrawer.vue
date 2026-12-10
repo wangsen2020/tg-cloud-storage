@@ -3,6 +3,7 @@ import { ref, watch } from 'vue';
 import type { CloudFolderRecord, TgConfig } from '../../shared/types';
 import { TelegramBotAdapter } from '../../storage/adapters/telegram';
 import { saveConfig } from '../../storage/config';
+import GuideScreenshotTip from './GuideScreenshotTip.vue';
 
 const props = defineProps<{
   visible: boolean;
@@ -78,8 +79,20 @@ async function handleTestConnection() {
       <div class="drawer-body">
         <div class="guide-box">
           <div class="guide-title">3 步零成本接入 Telegram 无限网盘</div>
-          <div class="guide-step">1. 在 Telegram 找 <strong>@BotFather</strong> 发送 <code>/newbot</code> 获取 Bot Token。</div>
-          <div class="guide-step">2. 新建一个私有频道（Private Channel），将你的 Bot 拉入并设为管理员。</div>
+          <div class="guide-step">
+            1. 在 Telegram 找 <strong>@BotFather</strong> 发送 <code>/newbot</code> 获取 Bot Token。
+            <GuideScreenshotTip
+              src="./guides/botfather-token.svg"
+              title="@BotFather: /newbot & Copy HTTP API Token"
+            />
+          </div>
+          <div class="guide-step">
+            2. 新建一个私有频道（Private Channel），将你的 Bot 拉入并设为管理员。
+            <GuideScreenshotTip
+              src="./guides/tg-private-channel.svg"
+              title="Create Private Channel & Add Bot as Admin"
+            />
+          </div>
           <div class="guide-step">3. 填写频道 Chat ID（通常为 <code>-100xxxxxxxxxx</code>）后点击“测试连接”。</div>
         </div>
 

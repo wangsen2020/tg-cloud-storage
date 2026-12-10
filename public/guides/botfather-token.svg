@@ -1,0 +1,87 @@
+<svg width="820" height="540" viewBox="0 0 820 540" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Telegram Wallpaper Background -->
+  <rect width="820" height="540" rx="12" fill="#A6C88C"/>
+  <rect width="820" height="540" rx="12" fill="url(#tgBg)" opacity="0.28"/>
+  <defs>
+    <linearGradient id="tgBg" x1="0" y1="0" x2="820" y2="540" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D9E8A8"/>
+      <stop offset="1" stop-color="#7EB57D"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Top Header -->
+  <rect width="820" height="46" rx="12" fill="#FFFFFF"/>
+  <rect y="34" width="820" height="12" fill="#FFFFFF"/>
+  <circle cx="28" cy="23" r="15" fill="#2563EB"/>
+  <text x="28" y="28" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">BF</text>
+  <text x="54" y="21" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">BotFather</text>
+  <circle cx="128" cy="16" r="6" fill="#2AABEE"/>
+  <path d="M125.5 16L127.3 17.8L130.8 14.3" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="54" y="36" fill="#64748B" font-family="Segoe UI, Arial, sans-serif" font-size="11">bot</text>
+
+  <!-- Today Pill -->
+  <rect x="378" y="56" width="64" height="22" rx="11" fill="#5D7E4E" opacity="0.6"/>
+  <text x="410" y="71" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">Today</text>
+
+  <!-- 1. User: /newbot -->
+  <rect x="676" y="84" width="122" height="32" rx="12" fill="#EEFFDE"/>
+  <text x="692" y="104" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">/newbot</text>
+  <text x="760" y="109" fill="#4FAE4E" font-family="Segoe UI, Arial, sans-serif" font-size="10">15:52</text>
+
+  <!-- 2. BotFather: choose a name -->
+  <rect x="110" y="122" width="430" height="48" rx="12" fill="#FFFFFF"/>
+  <text x="126" y="142" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13">Alright, a new bot. How are we going to call it? Please</text>
+  <text x="126" y="160" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">choose a name for your bot.</text>
+  <text x="502" y="162" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="10">15:52</text>
+
+  <!-- 3. User: Display Name -->
+  <rect x="614" y="176" width="184" height="32" rx="12" fill="#EEFFDE"/>
+  <text x="630" y="196" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13">My Cloud Drive</text>
+  <text x="760" y="201" fill="#4FAE4E" font-family="Segoe UI, Arial, sans-serif" font-size="10">15:52</text>
+
+  <!-- 4. BotFather: choose a username -->
+  <rect x="110" y="214" width="448" height="62" rx="12" fill="#FFFFFF"/>
+  <text x="126" y="234" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13">Good. Now let's <tspan font-weight="700">choose a username</tspan> for your bot. It must</text>
+  <text x="126" y="252" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13"><tspan font-weight="700">end in `bot`</tspan>. Like this, for example: TetrisBot or tetris_bot.</text>
+  <text x="520" y="268" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="10">15:52</text>
+
+  <!-- 5. User: Unique Username -->
+  <rect x="598" y="282" width="200" height="32" rx="12" fill="#EEFFDE"/>
+  <text x="614" y="302" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">tgdrive_a9k2_bot</text>
+  <text x="760" y="307" fill="#4FAE4E" font-family="Segoe UI, Arial, sans-serif" font-size="10">15:54</text>
+
+  <!-- 6. BotFather: Token Reply -->
+  <rect x="110" y="322" width="452" height="154" rx="12" fill="#FFFFFF"/>
+  <text x="126" y="344" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13">Done! Congratulations on your new bot. You will find it at</text>
+  <text x="126" y="362" fill="#2563EB" font-family="Segoe UI, Arial, sans-serif" font-size="13">t.me/tgdrive_a9k2_bot</text>
+  <text x="126" y="392" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="13">Use this token to access the HTTP API:</text>
+
+  <!-- Token Box Highlighted in Red -->
+  <rect x="122" y="400" width="424" height="28" rx="6" fill="#FEF2F2" stroke="#EF4444" stroke-width="2"/>
+  <text x="132" y="419" fill="#DC2626" font-family="Consolas, monospace" font-size="12.5" font-weight="700">7182930412:AAHxSampleToken_ForGuideOnly_QxQ</text>
+
+  <text x="126" y="446" fill="#475569" font-family="Segoe UI, Arial, sans-serif" font-size="12">Keep your token <tspan font-weight="700">secure</tspan> and <tspan font-weight="700">store it safely</tspan>.</text>
+  <text x="524" y="468" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="10">15:54</text>
+
+  <!-- Red Arrow & Label Callout -->
+  <path d="M582 414L552 414" stroke="#EF4444" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M558 408L550 414L558 420" stroke="#EF4444" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="584" y="398" width="214" height="32" rx="8" fill="#EF4444"/>
+  <text x="691" y="418" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">Click to copy HTTP API Token</text>
+
+  <!-- Step Badges on Left -->
+  <rect x="16" y="132" width="84" height="24" rx="6" fill="#0F172A" opacity="0.78"/>
+  <text x="58" y="148" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">1. Name</text>
+
+  <rect x="16" y="232" width="84" height="24" rx="6" fill="#0F172A" opacity="0.78"/>
+  <text x="58" y="248" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">2. Username</text>
+
+  <rect x="16" y="402" width="84" height="24" rx="6" fill="#EF4444"/>
+  <text x="58" y="418" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700">3. Token</text>
+
+  <!-- Bottom Message Input Bar -->
+  <rect x="110" y="488" width="600" height="40" rx="20" fill="#FFFFFF"/>
+  <text x="134" y="513" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="13">Message</text>
+  <circle cx="736" cy="508" r="20" fill="#2AABEE"/>
+  <path d="M728 508L744 501L740 516L735 511L732 514L733 510L740 504L731 509L728 508Z" fill="#FFFFFF"/>
+</svg>
