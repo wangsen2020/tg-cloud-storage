@@ -240,4 +240,41 @@ describe('TelegramBotAdapter', () => {
     const missing = await adapter.tryResolveChat('-5917764703');
     expect(missing).toBeNull();
   });
+
+  it('extracts file_id from coerced non-document Telegram responses and disables content type detection', async () => {
+    const seenDetectionFlags: Array<FormDataEntryValue | null> = [];
+    const responses = [
+      { message_id: 701, sticker: { file_id: 'sticker_file_1', file_size: 120 } },
+      { message_id: 702, animation: { file_id: 'anim_file_2', file_size: 240 } },
+      {
+        message_id: 703,
+        photo: [
+          { file_id: 'photo_small', file_size: 50 },
+          { file_id: 'photo_large', file_size: 500 }
+        ]
+      }
+    ];
+    let idx = 0;
+
+    const fetchMock = vi.fn<typeof fetch>(async (_input, init) => {
+      const form = init?.body as FormData;
+      seenDetectionFlags.push(form.get('disable_content_type_detection'));
+      const payload = responses[idx++];
+      return jsonResponse({ ok: true, result: payload });
+    });
+
+    const adapter = new TelegramBotAdapter(
+      { botToken: '123:ABC', chatId: '-100123', chunkSizeMB: 18 },
+      { fetchImpl: fetchMock }
+    );
+
+    const stickerRes = await adapter.uploadBlob(new Blob(['webp']), 'a.webp', 'image/webp');
+    const animRes = await adapter.uploadBlob(new Blob(['gif']), 'b.gif', 'image/gif');
+    const photoRes = await adapter.uploadBlob(new Blob(['jpg']), 'c.jpg', 'image/jpeg');
+
+    expect(stickerRes[0].fileId).toBe('sticker_file_1');
+    expect(animRes[0].fileId).toBe('anim_file_2');
+    expect(photoRes[0].fileId).toBe('photo_large');
+    expect(seenDetectionFlags).toEqual(['true', 'true', 'true']);
+  });
 });

@@ -48,9 +48,38 @@ async function waitFor<T>(
   while (Date.now() < deadline) {
     const val = fn();
     if (val) return val;
-    await sleep(220);
+    await sleep(80);
   }
   throw new Error(errorMsg);
+}
+
+function triggerChatClick(el: HTMLElement): void {
+  const r = el.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  el.dispatchEvent(
+    new MouseEvent('mousedown', {
+      bubbles: true,
+      cancelable: true,
+      view: window,
+      button: 0,
+      buttons: 1,
+      clientX: cx,
+      clientY: cy
+    })
+  );
+  el.dispatchEvent(
+    new MouseEvent('mouseup', {
+      bubbles: true,
+      cancelable: true,
+      view: window,
+      button: 0,
+      buttons: 0,
+      clientX: cx,
+      clientY: cy
+    })
+  );
+  el.click();
 }
 
 function isVisible(el: Element | null | undefined): el is HTMLElement {
@@ -67,30 +96,72 @@ function setInputText(el: HTMLInputElement | HTMLTextAreaElement, value: string)
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-function setContentEditableText(el: HTMLElement, value: string): void {
+export function setContentEditableText(el: HTMLElement, value: string): void {
   el.focus();
-  el.textContent = value;
-  el.dispatchEvent(new InputEvent('input', { bubbles: true, data: value }));
+  let inserted = false;
+  if (typeof document.execCommand === 'function') {
+    try {
+      document.execCommand('selectAll', false);
+      inserted = document.execCommand('insertText', false, value);
+    } catch {
+      inserted = false;
+    }
+  }
+  const normalizedCurrent = (el.textContent || '').trim();
+  if (!inserted || normalizedCurrent !== value.trim()) {
+    el.textContent = value;
+    el.dispatchEvent(
+      new InputEvent('input', {
+        bubbles: true,
+        cancelable: true,
+        inputType: 'insertText',
+        data: value
+      })
+    );
+  }
 }
 
 async function sendChatMessage(text: string): Promise<void> {
+  await dismissPopupOrDiscardModal();
   const input = await waitFor(
     () => {
-      const el = document.querySelector('.input-message-input') as HTMLElement | null;
+      const el =
+        (document.querySelector('#column-center .input-message-input') as HTMLElement | null) ||
+        (document.querySelector('.input-message-input') as HTMLElement | null);
       return isVisible(el) ? el : null;
     },
     6000,
     '未找到 Telegram 聊天输入框'
   );
   setContentEditableText(input, text);
-  await sleep(180);
+  await sleep(160);
 
-  const sendBtn = document.querySelector('button.btn-send') as HTMLElement | null;
-  if (isVisible(sendBtn)) {
-    sendBtn.click();
+  let readySendBtn: HTMLElement | null = null;
+  const deadline = Date.now() + 1500;
+  while (Date.now() < deadline) {
+    const candidate =
+      (document.querySelector('#column-center button.btn-send:not(.record)') as HTMLElement | null) ||
+      (document.querySelector('button.btn-send:not(.record)') as HTMLElement | null);
+    if (isVisible(candidate)) {
+      readySendBtn = candidate;
+      break;
+    }
+    await sleep(100);
+  }
+
+  if (readySendBtn) {
+    readySendBtn.click();
   } else {
+    input.focus();
     input.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true })
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        code: 'Enter',
+        keyCode: 13,
+        which: 13,
+        bubbles: true,
+        cancelable: true
+      })
     );
   }
 }
@@ -102,8 +173,8 @@ function updateHud(title: string, detail: string, kind: 'running' | 'done' | 'er
     hud.id = 'tg-vault-auto-hud';
     Object.assign(hud.style, {
       position: 'fixed',
-      top: '12px',
-      right: '12px',
+      bottom: '12px',
+      left: '12px',
       zIndex: '999999',
       width: '320px',
       maxWidth: 'calc(100vw - 24px)',
@@ -162,22 +233,137 @@ function updateHud(title: string, detail: string, kind: 'running' | 'done' | 'er
   }
 }
 
+async function dismissPopupOrDiscardModal(): Promise<void> {
+  for (let i = 0; i < 3; i += 1) {
+    const activePopup = document.querySelector('.popup.active') as HTMLElement | null;
+    if (!isVisible(activePopup)) break;
+    const discardBtn = Array.from(activePopup.querySelectorAll('button')).find(
+      (b) => isVisible(b) && /放弃|discard|取消|cancel/i.test((b.textContent || '').trim())
+    ) as HTMLElement | undefined;
+    if (discardBtn) {
+      discardBtn.click();
+      await sleep(120);
+      continue;
+    }
+    const closeBtn = activePopup.querySelector('.popup-close') as HTMLElement | null;
+    if (isVisible(closeBtn)) {
+      closeBtn.click();
+      await sleep(120);
+      continue;
+    }
+    break;
+  }
+}
+
+export async function resetToCleanChatListView(): Promise<void> {
+  await dismissPopupOrDiscardModal();
+
+  // Close open right-side inspection/edit panels if any
+  for (let i = 0; i < 4; i += 1) {
+    const rightClose = Array.from(
+      document.querySelectorAll(
+        '#column-right .tab.active .sidebar-close-button, #column-right .sidebar-close-button'
+      )
+    ).find((el) => isVisible(el)) as HTMLElement | undefined;
+    if (!rightClose) break;
+    rightClose.click();
+    await sleep(140);
+    await dismissPopupOrDiscardModal();
+  }
+
+  // Exit left sub-panels (e.g. Add Subscribers / New Channel) back to main chat list
+  for (let i = 0; i < 4; i += 1) {
+    if (isVisible(document.querySelector('button.btn-new-menu'))) break;
+    const leftClose = Array.from(
+      document.querySelectorAll(
+        '#column-left .tab.active .sidebar-close-button, #column-left .sidebar-close-button'
+      )
+    ).find((el) => isVisible(el)) as HTMLElement | undefined;
+    if (!leftClose) break;
+    leftClose.click();
+    await sleep(150);
+  }
+}
+
+function isBotFatherHeaderOpen(): boolean {
+  const titleEls = Array.from(
+    document.querySelectorAll(
+      '#column-center .topbar .peer-title, #column-center .topbar .user-title'
+    )
+  );
+  const titleMatched = titleEls.some(
+    (el) => isVisible(el) && /botfather/i.test((el.textContent || '').trim())
+  );
+  if (!titleMatched) return false;
+  const hasInput = isVisible(document.querySelector('#column-center .input-message-input'));
+  const hasStart = Array.from(document.querySelectorAll('#column-center button')).some(
+    (b) => isVisible(b) && /^start$/i.test((b.textContent || '').trim())
+  );
+  return hasInput || hasStart;
+}
+
+export async function openBotFatherChat(): Promise<void> {
+  await resetToCleanChatListView();
+  if (isBotFatherHeaderOpen()) return;
+
+  // 1. Direct mousedown/click in visible left chat list
+  const directRow = document.querySelector(
+    '#column-left .chatlist-chat[data-peer-id="93372553"]'
+  ) as HTMLElement | null;
+  if (isVisible(directRow)) {
+    triggerChatClick(directRow);
+    await sleep(220);
+    if (isBotFatherHeaderOpen()) return;
+  }
+
+  // 2. Search @BotFather in main left sidebar search bar
+  const searchInput = document.querySelector(
+    '#column-left .input-search.old-style input.input-search-input, #column-left .sidebar-header input.input-search-input'
+  ) as HTMLInputElement | null;
+  if (isVisible(searchInput)) {
+    setInputText(searchInput, '@BotFather');
+    try {
+      const resultRow = await waitFor(
+        () => {
+          const byId = document.querySelector(
+            '#column-left .chatlist-chat[data-peer-id="93372553"]'
+          ) as HTMLElement | null;
+          if (isVisible(byId)) return byId;
+          return Array.from(document.querySelectorAll('#column-left .chatlist-chat')).find(
+            (el) => isVisible(el) && /\bbotfather\b/i.test(el.textContent || '')
+          ) as HTMLElement | undefined;
+        },
+        3000,
+        '搜索 @BotFather 无结果'
+      );
+      triggerChatClick(resultRow);
+      await sleep(220);
+      setInputText(searchInput, '');
+      searchInput.blur();
+    } catch {
+      setInputText(searchInput, '');
+    }
+  }
+
+  // 3. Fallback to BotFather peer ID hash
+  if (!isBotFatherHeaderOpen()) {
+    window.location.hash = '#93372553';
+  }
+
+  await waitFor(
+    () => isBotFatherHeaderOpen(),
+    8000,
+    '打开 @BotFather 对话超时，请确认已登录 Telegram Web K'
+  );
+}
+
 async function createBotViaBotFather(
   displayName: string,
   username: string
 ): Promise<{ botToken: string; botUsername: string }> {
   updateHud('自动配置 [1/4]', '正在打开 @BotFather 对话...', 'running');
-  window.location.hash = '#@BotFather';
-
-  await waitFor(
-    () => {
-      const title = document.querySelector('.topbar .user-title')?.textContent || '';
-      return title.toLowerCase().includes('botfather');
-    },
-    8000,
-    '打开 @BotFather 对话超时，请确认已登录 Telegram Web K'
-  );
-  await sleep(500);
+  await openBotFatherChat();
+  await sleep(450);
 
   // Click START if BotFather conversation is brand new
   const startBtn = Array.from(document.querySelectorAll('button')).find(
@@ -247,6 +433,7 @@ async function createPrivateChannelAndPromoteBot(
   botUsername: string
 ): Promise<string[]> {
   updateHud('自动配置 [3/4]', `正在创建私有频道 ${channelName}...`, 'running');
+  await resetToCleanChatListView();
 
   const fab = await waitFor(
     () => {
@@ -256,25 +443,36 @@ async function createPrivateChannelAndPromoteBot(
     6000,
     '未找到 Telegram Web 左下角新建按钮（请切换至 https://web.telegram.org/k/）'
   );
-  fab.click();
-  await sleep(300);
+  if (fab.getAttribute('aria-expanded') !== 'true') {
+    fab.click();
+    await sleep(500);
+    if (fab.getAttribute('aria-expanded') !== 'true') {
+      fab.click();
+    }
+  }
 
   const newChannelItem = await waitFor(
-    () =>
-      Array.from(document.querySelectorAll('.btn-menu-item')).find(
+    () => {
+      const scoped = Array.from(
+        document.querySelectorAll('.btn-menu.active .btn-menu-item, .btn-menu-item')
+      );
+      return scoped.find(
         (el) => isVisible(el) && /new channel|新建频道/i.test(el.textContent || '')
-      ) as HTMLElement | undefined,
+      ) as HTMLElement | undefined;
+    },
     4000,
     '未找到“新建频道 (New Channel)”菜单项'
   );
   newChannelItem.click();
-  await sleep(450);
+  await sleep(220);
 
-  // Fill channel name in left sidebar
+  // Fill channel name in left sidebar (never pick the global search bar)
   const nameInput = await waitFor(
     () =>
       Array.from(
-        document.querySelectorAll('#column-left input, #column-left .input-field-input')
+        document.querySelectorAll(
+          '#column-left input:not(.input-search-input), #column-left .input-field-input:not(.input-search-input)'
+        )
       ).find((el) => isVisible(el)) as HTMLInputElement | HTMLElement | undefined,
     5000,
     '未找到频道名称输入框'
@@ -284,7 +482,7 @@ async function createPrivateChannelAndPromoteBot(
   } else {
     setContentEditableText(nameInput, channelName);
   }
-  await sleep(250);
+  await sleep(140);
 
   const prevHash = window.location.hash;
 
@@ -295,7 +493,7 @@ async function createPrivateChannelAndPromoteBot(
     ) as HTMLElement | undefined;
     if (privateOpt) {
       privateOpt.click();
-      await sleep(200);
+      await sleep(120);
     }
 
     const nextBtn = Array.from(
@@ -304,7 +502,7 @@ async function createPrivateChannelAndPromoteBot(
 
     if (nextBtn) {
       nextBtn.click();
-      await sleep(600);
+      await sleep(250);
     }
 
     if (window.location.hash !== prevHash && /^#-\d+$/.test(window.location.hash)) {
@@ -317,26 +515,39 @@ async function createPrivateChannelAndPromoteBot(
     8000,
     '未能自动进入新建的私有频道'
   );
-  await sleep(450);
+  await sleep(200);
+
+  // Skip the post-creation "Add Subscribers" left panel step if still visible
+  const skipSubscribersBtn = Array.from(
+    document.querySelectorAll('#column-left button.btn-circle.btn-corner')
+  ).find((el) => isVisible(el) && !el.classList.contains('btn-new-menu')) as HTMLElement | undefined;
+  if (skipSubscribersBtn) {
+    skipSubscribersBtn.click();
+    await sleep(180);
+  }
 
   updateHud('自动配置 [4/4]', `正在将 ${botUsername} 添加为频道管理员...`, 'running');
 
   // Open Channel Info
   const chatInfo = await waitFor(
     () => {
-      const el = document.querySelector('.topbar .chat-info') as HTMLElement | null;
+      const el = document.querySelector('#column-center .topbar .chat-info') as HTMLElement | null;
       return isVisible(el) ? el : null;
     },
     5000,
     '未找到顶部频道标题栏'
   );
   chatInfo.click();
-  await sleep(500);
+  await sleep(220);
 
   // Click top-right Edit pencil in Channel Info
   const editBtn = await waitFor(
     () =>
-      Array.from(document.querySelectorAll('#column-right .sidebar-header button.btn-icon')).find(
+      Array.from(
+        document.querySelectorAll(
+          '#column-right .tab.active .sidebar-header button.btn-icon, #column-right .sidebar-header button.btn-icon'
+        )
+      ).find(
         (el) =>
           isVisible(el) &&
           !el.classList.contains('sidebar-close-button') &&
@@ -346,14 +557,22 @@ async function createPrivateChannelAndPromoteBot(
     '未找到频道信息右上角编辑铅笔按钮'
   );
   editBtn.click();
-  await sleep(550);
+  await sleep(220);
 
-  // Scroll & click Administrators
+  // Scroll active visible container & click Administrators
   const adminRow = await waitFor(
     () => {
-      const scroller = document.querySelector('#column-right .scrollable') as HTMLElement | null;
-      if (scroller) scroller.scrollTop = scroller.scrollHeight / 2;
-      return Array.from(document.querySelectorAll('#column-right .row')).find(
+      const scrollers = Array.from(
+        document.querySelectorAll('#column-right .tab.active .scrollable, #column-right .scrollable')
+      );
+      for (const scroller of scrollers) {
+        if (isVisible(scroller)) {
+          scroller.scrollTop = scroller.scrollHeight / 2;
+        }
+      }
+      return Array.from(
+        document.querySelectorAll('#column-right .tab.active .row, #column-right .row')
+      ).find(
         (el) => isVisible(el) && /administrators|管理员/i.test(el.textContent || '')
       ) as HTMLElement | undefined;
     },
@@ -361,54 +580,84 @@ async function createPrivateChannelAndPromoteBot(
     '未找到频道编辑面板中的 Administrators 入口'
   );
   adminRow.click();
-  await sleep(500);
+  await sleep(220);
 
   // Click Add Admin blue Person+ FAB
   const addAdminFab = await waitFor(
     () =>
-      Array.from(document.querySelectorAll('#column-right button.btn-circle.btn-corner')).find(
-        (el) => isVisible(el)
-      ) as HTMLElement | undefined,
+      Array.from(
+        document.querySelectorAll(
+          '#column-right .tab.active button.btn-circle.btn-corner, #column-right button.btn-circle.btn-corner'
+        )
+      ).find((el) => isVisible(el)) as HTMLElement | undefined,
     5000,
     '未找到 Administrators 右下角添加管理员按钮'
   );
   addAdminFab.click();
-  await sleep(450);
+  await sleep(250);
 
-  // Search exact @botUsername in Administrators modal
+  // Search exact @botUsername in Administrators modal (with retry click if popup took longer to open)
+  const popupWaitStarted = Date.now();
+  let retriedAddAdminClick = false;
   const searchInput = await waitFor(
-    () =>
-      Array.from(document.querySelectorAll('.popup input')).find((el) =>
-        isVisible(el)
-      ) as HTMLInputElement | undefined,
-    5000,
+    () => {
+      if (!retriedAddAdminClick && Date.now() - popupWaitStarted > 1500 && !document.querySelector('.popup.active')) {
+        retriedAddAdminClick = true;
+        if (isVisible(addAdminFab)) {
+          addAdminFab.click();
+        }
+      }
+      return Array.from(
+        document.querySelectorAll(
+          '.popup.active input.selector-search-input, .popup input.input-search-input, .popup input:not([type="checkbox"]):not([type="radio"])'
+        )
+      ).find((el) => isVisible(el)) as HTMLInputElement | undefined;
+    },
+    10000,
     '未找到管理员搜索框'
   );
   const queryText = botUsername.startsWith('@') ? botUsername : `@${botUsername}`;
   setInputText(searchInput, queryText);
-  await sleep(900);
+  await sleep(500);
 
   const botMatch = await waitFor(
     () => {
-      const rows = Array.from(document.querySelectorAll('.popup .chatlist-chat, .popup .row'));
+      const targetHandle = queryText.replace(/^@/, '').toLowerCase();
+      const rows = Array.from(
+        document.querySelectorAll('.popup.active .chatlist-chat, .popup .chatlist-chat, .popup .row')
+      );
       return rows.find((el) => {
         if (!isVisible(el)) return false;
-        const txt = (el.textContent || '').toLowerCase();
-        return txt.includes(queryText.replace(/^@/, '').toLowerCase()) || txt.includes('bot') || txt.includes('机器人');
+        const txt = (el.textContent || '').trim().toLowerCase();
+        if (
+          !txt ||
+          txt.includes('与您自己的对话') ||
+          txt === 'saved messages' ||
+          txt.includes('已销号') ||
+          txt.includes('deleted account')
+        ) {
+          return false;
+        }
+        return txt.includes(targetHandle) || txt.includes('bot') || txt.includes('机器人');
       }) as HTMLElement | undefined;
     },
     7000,
     `未在搜索结果中找到机器人 ${queryText}`
   );
   botMatch.click();
-  await sleep(550);
+  await sleep(250);
 
   // Click top-right checkmark in Admin Rights
   const confirmAdminBtn = await waitFor(
-    () =>
-      Array.from(
+    () => {
+      const primaryBtn = Array.from(
+        document.querySelectorAll('#column-right button.btn-icon.primary')
+      ).find((el) => isVisible(el)) as HTMLElement | undefined;
+      if (primaryBtn) return primaryBtn;
+
+      return Array.from(
         document.querySelectorAll(
-          '#column-right .sidebar-header button.btn-icon, .popup .popup-header button.btn-icon'
+          '#column-right .tab.active .sidebar-header button.btn-icon, #column-right .sidebar-header button.btn-icon, .popup .popup-header button.btn-icon'
         )
       ).find(
         (el) =>
@@ -416,16 +665,17 @@ async function createPrivateChannelAndPromoteBot(
           !el.classList.contains('sidebar-close-button') &&
           !el.classList.contains('popup-close') &&
           !el.classList.contains('btn-menu-toggle')
-      ) as HTMLElement | undefined,
+      ) as HTMLElement | undefined;
+    },
     5000,
     '未找到管理员权限页面右上角蓝色确认对勾 ✓'
   );
   confirmAdminBtn.click();
-  await sleep(600);
+  await sleep(250);
 
   // Send initial message to trigger update & capture channel ID
   await sendChatMessage(`TGVault initialized (${channelName})`);
-  await sleep(400);
+  await sleep(200);
 
   return parseChannelCandidatesFromHash(window.location.hash);
 }

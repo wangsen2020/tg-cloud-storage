@@ -45,13 +45,37 @@ export interface DetectedChat {
   username?: string;
 }
 
+interface TgMediaRef {
+  file_id: string;
+  file_size?: number;
+  file_name?: string;
+}
+
 interface TgMessage {
   message_id: number;
-  document?: {
-    file_id: string;
-    file_size?: number;
-    file_name?: string;
-  };
+  document?: TgMediaRef;
+  animation?: TgMediaRef;
+  sticker?: TgMediaRef;
+  video?: TgMediaRef;
+  audio?: TgMediaRef;
+  voice?: TgMediaRef;
+  video_note?: TgMediaRef;
+  photo?: TgMediaRef[];
+}
+
+export function extractMessageFileId(msg: TgMessage): string | null {
+  if (msg.document?.file_id) return msg.document.file_id;
+  if (msg.animation?.file_id) return msg.animation.file_id;
+  if (msg.sticker?.file_id) return msg.sticker.file_id;
+  if (msg.video?.file_id) return msg.video.file_id;
+  if (msg.audio?.file_id) return msg.audio.file_id;
+  if (msg.voice?.file_id) return msg.voice.file_id;
+  if (msg.video_note?.file_id) return msg.video_note.file_id;
+  if (Array.isArray(msg.photo) && msg.photo.length > 0) {
+    const largest = msg.photo[msg.photo.length - 1];
+    if (largest?.file_id) return largest.file_id;
+  }
+  return null;
 }
 
 interface TgFileInfo {
@@ -258,6 +282,7 @@ export class TelegramBotAdapter implements StorageAdapter {
       const form = new FormData();
       form.append('chat_id', this.chatId);
       form.append('disable_notification', 'true');
+      form.append('disable_content_type_detection', 'true');
       // Always upload as octet-stream File so Telegram preserves original file without photo/video re-compression
       const filePart = new File([sliceBlob], partName, { type: 'application/octet-stream' });
       form.append('document', filePart);
@@ -275,13 +300,14 @@ export class TelegramBotAdapter implements StorageAdapter {
         60000
       );
 
-      if (!msg.document?.file_id) {
+      const fileId = extractMessageFileId(msg);
+      if (!fileId) {
         throw new Error(`Telegram 未返回分片 ${index + 1} 的 file_id`);
       }
 
       chunks.push({
         index,
-        fileId: msg.document.file_id,
+        fileId,
         messageId: msg.message_id,
         size: sliceBlob.size
       });

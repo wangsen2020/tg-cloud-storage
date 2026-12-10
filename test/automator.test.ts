@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   extractBotTokenFromText,
-  parseChannelCandidatesFromHash
+  parseChannelCandidatesFromHash,
+  setContentEditableText
 } from '../src/content/tg-web-automator';
 
 describe('tg-web-automator helpers', () => {
@@ -22,5 +23,20 @@ Keep your token secure and store it safely.`;
     ]);
     expect(parseChannelCandidatesFromHash('#-1001982736450')).toEqual(['-1001982736450']);
     expect(parseChannelCandidatesFromHash('#@BotFather')).toEqual([]);
+  });
+
+  it('updates contenteditable text and dispatches input event when execCommand is unavailable', () => {
+    const el = document.createElement('div');
+    el.contentEditable = 'true';
+    document.body.appendChild(el);
+    let fired = 0;
+    el.addEventListener('input', () => {
+      fired += 1;
+    });
+
+    setContentEditableText(el, '/newbot');
+    expect(el.textContent).toBe('/newbot');
+    expect(fired).toBeGreaterThanOrEqual(1);
+    el.remove();
   });
 });
