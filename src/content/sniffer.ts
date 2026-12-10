@@ -1,3 +1,5 @@
+import { isDocumentUrl } from './document-links';
+import { mountMediaSave } from './media-save';
 import {
   extractFilenameFromUrl,
   getFileExtension,
@@ -12,25 +14,6 @@ import {
 } from './tg-web-automator';
 
 export { openBotFatherChat };
-
-const DOC_URL_EXTS = new Set([
-  'pdf',
-  'doc',
-  'docx',
-  'xls',
-  'xlsx',
-  'ppt',
-  'pptx',
-  'zip',
-  'rar',
-  '7z',
-  'tar',
-  'gz',
-  'txt',
-  'md',
-  'csv',
-  'epub'
-]);
 
 const VIDEO_URL_EXTS = new Set(['mp4', 'webm', 'mov', 'mkv', 'avi', 'm4v', 'm3u8']);
 const IMAGE_URL_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'avif', 'bmp']);
@@ -192,7 +175,7 @@ export function collectPageResources(doc: Document, win: Window): SniffedResourc
     const url = resolveHttpUrl(href, baseHref);
     if (!url) return;
     const ext = getFileExtension(url);
-    if (DOC_URL_EXTS.has(ext)) {
+    if (isDocumentUrl(url)) {
       addResource(url, 'document');
     } else if (VIDEO_URL_EXTS.has(ext)) {
       addResource(url, 'video');
@@ -206,7 +189,7 @@ export function collectPageResources(doc: Document, win: Window): SniffedResourc
     const url = resolveHttpUrl(raw, baseHref);
     if (!url) return;
     const ext = getFileExtension(url);
-    if (DOC_URL_EXTS.has(ext)) {
+    if (isDocumentUrl(url)) {
       addResource(url, 'document');
     } else if (VIDEO_URL_EXTS.has(ext)) {
       addResource(url, 'video');
@@ -247,6 +230,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
   const winRecord = window as unknown as Record<string, unknown>;
   if (winRecord[LISTENER_KEY] !== chrome.runtime.id) {
     winRecord[LISTENER_KEY] = chrome.runtime.id;
+    mountMediaSave();
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (message?.type === 'SNIFF_PAGE_RESOURCES') {
         try {

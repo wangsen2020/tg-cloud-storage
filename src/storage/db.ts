@@ -19,6 +19,7 @@ export interface FileQueryParams {
   keyword?: string;
   page?: number;
   pageSize?: number;
+  before?: [number, number];
 }
 
 export interface FileQueryResult {
@@ -49,6 +50,10 @@ export function createEmptyStats(): SummaryStats {
 }
 
 export class TgCloudDatabase extends Dexie {
+  folderCounts!: Table<{id:number; count:number},number>;
+  jobs!: Table<import("./uploads").UploadJob, string>;
+  sources!: Table<{id:string; blob:Blob}, string>;
+  thumbs!: Table<{id:number; blob:Blob}, number>;
   folders!: Table<CloudFolderRecord, number>;
   files!: Table<CloudFileRecord, number>;
   meta!: Table<MetaRecord, string>;
@@ -61,10 +66,31 @@ export class TgCloudDatabase extends Dexie {
         '++id, folderId, category, status, name, createdAt, deletedAt, [status+folderId+createdAt], [status+category+createdAt]',
       meta: 'key'
     });
+    this.version(2).stores({files:'++id, &transferKey, folderId, category, status, name, createdAt, deletedAt, [status+folderId+createdAt], [status+category+createdAt]', jobs:'id', sources:'id', thumbs:'id',folderCounts:'id'}).upgrade(async tx=>{
+      const counts=new Map<number,number>();
+      await tx.table('files').each(file=>{if(file.status==='active') counts.set(file.folderId,(counts.get(file.folderId)||0)+1)});
+      await tx.table('folderCounts').bulkPut(Array.from(counts,([id,count])=>({id,count})));
+    });
+    this.version(3).stores({files:'++id,&transferKey,folderId,category,status,name,createdAt,deletedAt,[status+folderId+createdAt],[status+category+createdAt],[status+createdAt+id],[status+folderId+createdAt+id],[status+category+createdAt+id]'});
   }
 }
 
 export const db = new TgCloudDatabase();
+
+// A 320 px JPEG is at most 200 KiB; keep a bounded number of cached covers.
+export async function cacheCover(id:number,blob:Blob, database:TgCloudDatabase=db) {
+  if(blob.size>200*1024) return;
+  await database.transaction('rw',database.thumbs,async()=>{
+    await database.thumbs.put({id,blob});
+    const excess=await database.thumbs.count()-2048;
+    if(excess>0) await database.thumbs.bulkDelete(await database.thumbs.orderBy(':id').limit(excess).primaryKeys());
+  });
+}
+
+async function folderDelta(database:TgCloudDatabase,id:number,delta:number) {
+  const prev=await database.folderCounts.get(id);
+  await database.folderCounts.put({id,count:Math.max(0,(prev?.count??0)+delta)});
+}
 
 function applyStatsDelta(
   stats: SummaryStats,
@@ -101,9 +127,7 @@ async function readOrInitStats(database: TgCloudDatabase): Promise<SummaryStats>
   if (cached?.value) {
     return cached.value;
   }
-  const computed = await computeStatsFromStore(database);
-  await database.meta.put({ key: 'stats', value: computed });
-  return computed;
+  return createEmptyStats();
 }
 
 export async function getSummaryCounts(database: TgCloudDatabase = db): Promise<SummaryStats> {
@@ -196,9 +220,10 @@ export async function addFileRecord(
   record: Omit<CloudFileRecord, 'id'>,
   database: TgCloudDatabase = db
 ): Promise<CloudFileRecord> {
-  return database.transaction('rw', database.files, database.meta, async () => {
+  return database.transaction('rw', [database.files,database.meta,database.folderCounts,database.thumbs], async () => {
     const stats = await readOrInitStats(database);
     const id = await database.files.add(record);
+    if(record.status==='active') await folderDelta(database,record.folderId,1);
     await database.meta.put({
       key: 'stats',
       value: applyStatsDelta(stats, record, 1)
@@ -222,16 +247,22 @@ export async function moveFile(
   targetFolderId: number,
   database: TgCloudDatabase = db
 ): Promise<void> {
-  await database.files.update(id, { folderId: targetFolderId, updatedAt: Date.now() });
+  await database.transaction('rw',database.files,database.folderCounts,async()=>{
+    const file=await database.files.get(id);
+    if(!file || file.folderId===targetFolderId) return;
+    if(file.status==='active'){await folderDelta(database,file.folderId,-1); await folderDelta(database,targetFolderId,1)}
+    await database.files.update(id,{folderId:targetFolderId,updatedAt:Date.now()});
+  });
 }
 
 export async function trashFile(id: number, database: TgCloudDatabase = db): Promise<void> {
-  await database.transaction('rw', database.files, database.meta, async () => {
+  await database.transaction('rw', [database.files,database.meta,database.folderCounts,database.thumbs], async () => {
     const item = await database.files.get(id);
     if (!item || item.status === 'trashed') return;
     let stats = await readOrInitStats(database);
     const now = Date.now();
     await database.files.update(id, { status: 'trashed', deletedAt: now, updatedAt: now });
+    await folderDelta(database,item.folderId,item.status==='active'?-1:1);
     stats = applyStatsDelta(stats, item, -1);
     stats = applyStatsDelta(stats, { ...item, status: 'trashed' }, 1);
     await database.meta.put({ key: 'stats', value: stats });
@@ -239,12 +270,13 @@ export async function trashFile(id: number, database: TgCloudDatabase = db): Pro
 }
 
 export async function restoreFile(id: number, database: TgCloudDatabase = db): Promise<void> {
-  await database.transaction('rw', database.files, database.meta, async () => {
+  await database.transaction('rw', [database.files,database.meta,database.folderCounts,database.thumbs], async () => {
     const item = await database.files.get(id);
     if (!item || item.status === 'active') return;
     let stats = await readOrInitStats(database);
     const now = Date.now();
     await database.files.update(id, { status: 'active', deletedAt: 0, updatedAt: now });
+    await folderDelta(database,item.folderId,1);
     stats = applyStatsDelta(stats, item, -1);
     stats = applyStatsDelta(stats, { ...item, status: 'active' }, 1);
     await database.meta.put({ key: 'stats', value: stats });
@@ -255,26 +287,20 @@ export async function permanentlyDeleteFile(
   id: number,
   database: TgCloudDatabase = db
 ): Promise<CloudFileRecord | undefined> {
-  return database.transaction('rw', database.files, database.meta, async () => {
+  return database.transaction('rw', [database.files,database.meta,database.folderCounts,database.thumbs], async () => {
     const item = await database.files.get(id);
     if (!item) return undefined;
     const stats = await readOrInitStats(database);
+    if(item.status==='active') await folderDelta(database,item.folderId,-1);
+    await database.thumbs.delete(id);
     await database.files.delete(id);
     await database.meta.put({ key: 'stats', value: applyStatsDelta(stats, item, -1) });
     return item;
   });
 }
 
-export async function emptyTrash(database: TgCloudDatabase = db): Promise<CloudFileRecord[]> {
-  return database.transaction('rw', database.files, database.meta, async () => {
-    const trashed = await database.files.where('status').equals('trashed').toArray();
-    if (trashed.length === 0) return [];
-    const stats = await readOrInitStats(database);
-    const ids = trashed.map((item) => item.id!).filter((id) => typeof id === 'number');
-    await database.files.bulkDelete(ids);
-    await database.meta.put({ key: 'stats', value: { ...stats, trash: 0 } });
-    return trashed;
-  });
+export async function listTrashedFiles(database: TgCloudDatabase = db): Promise<CloudFileRecord[]> {
+  return database.files.where('status').equals('trashed').toArray();
 }
 
 export async function queryFiles(
@@ -287,49 +313,22 @@ export async function queryFiles(
   const pageSize = Math.max(1, Math.min(100, params.pageSize ?? 20));
   const keyword = (params.keyword ?? '').trim().toLowerCase();
 
-  let collection;
-  if (status === 'trashed') {
-    collection = database.files.where('status').equals('trashed').reverse();
-  } else if (category !== 'all') {
-    collection = database.files
-      .where('[status+category+createdAt]')
-      .between(['active', category, Dexie.minKey], ['active', category, Dexie.maxKey])
-      .reverse();
-  } else if (typeof params.folderId === 'number') {
-    collection = database.files
-      .where('[status+folderId+createdAt]')
-      .between(['active', params.folderId, Dexie.minKey], ['active', params.folderId, Dexie.maxKey])
-      .reverse();
-  } else {
-    collection = database.files.where('status').equals('active').reverse();
+  const byCategory=status==='active' && category!=='all';
+  const byFolder=!byCategory && status==='active' && typeof params.folderId==='number';
+  const prefix=byCategory?[status,category]:byFolder?[status,params.folderId!]:[status];
+  const index=byCategory?'[status+category+createdAt+id]':byFolder?'[status+folderId+createdAt+id]':'[status+createdAt+id]';
+  const collection=database.files.where(index).between([...prefix,0,0],
+    [...prefix,...(params.before??[Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER])],true,false).reverse();
+  if(keyword) {
+    const filtered=collection.filter(item=>item.name.toLowerCase().includes(keyword));
+    const total=await filtered.clone().count();
+    return {items:await filtered.offset((page-1)*pageSize).limit(pageSize).toArray(),total,page,pageSize};
   }
-
-  if (keyword) {
-    const matched = await collection
-      .filter((item) => item.name.toLowerCase().includes(keyword))
-      .toArray();
-    const total = matched.length;
-    const start = (page - 1) * pageSize;
-    return {
-      items: matched.slice(start, start + pageSize),
-      total,
-      page,
-      pageSize
-    };
-  }
-
-  const total = await collection.count();
-  const items = await collection
-    .offset((page - 1) * pageSize)
-    .limit(pageSize)
-    .toArray();
-
-  return {
-    items,
-    total,
-    page,
-    pageSize
-  };
+  const stats=await getSummaryCounts(database);
+  const total=byFolder?(await database.folderCounts.get(params.folderId!))?.count??0:
+    status==='trashed'?stats.trash:byCategory?stats[category]:stats.all;
+  const items=await collection.limit(pageSize).toArray();
+  return {items,total,page,pageSize};
 }
 
 export async function exportSnapshot(database: TgCloudDatabase = db): Promise<CloudIndexSnapshot> {
@@ -353,7 +352,7 @@ export async function importSnapshot(
     throw new Error('无效的索引快照格式');
   }
 
-  return database.transaction('rw', database.folders, database.files, database.meta, async () => {
+  return database.transaction('rw', [database.folders,database.files,database.meta,database.folderCounts,database.thumbs], async () => {
     const existingFolders = await database.folders.toArray();
     const folderKeyMap = new Map<string, number>();
     for (const f of existingFolders) {
@@ -403,12 +402,14 @@ export async function importSnapshot(
         status: file.status,
         provider: file.provider ?? 'telegram',
         chunks: file.chunks,
+        transferKey: file.transferKey, thumbFileId: file.thumbFileId, coverMessageId:file.coverMessageId, quality: file.quality,
         sourceUrl: file.sourceUrl,
         pageTitle: file.pageTitle,
         createdAt: file.createdAt || Date.now(),
         updatedAt: file.updatedAt || Date.now(),
         deletedAt: file.deletedAt || 0
       });
+      if(file.status==='active') await folderDelta(database,oldToNewFolderId.get(file.folderId)??0,1);
       if (sig) existingSignatures.add(sig);
       addedFiles += 1;
     }
