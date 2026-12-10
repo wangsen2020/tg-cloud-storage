@@ -90,7 +90,8 @@ export class TelegramBotAdapter implements StorageAdapter {
     const mb = Math.min(19, Math.max(5, Number(config.chunkSizeMB || 18)));
     this.chunkSizeBytes = mb * 1024 * 1024;
     this.apiBase = (options?.apiBase || DEFAULT_API_BASE).replace(/\/+$/, '');
-    this.fetchImpl = options?.fetchImpl || fetch;
+    this.fetchImpl =
+      options?.fetchImpl || ((input, init) => globalThis.fetch(input, init));
     this.maxRetries = options?.maxRetries ?? 3;
   }
 

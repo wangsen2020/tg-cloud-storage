@@ -188,4 +188,26 @@ describe('TelegramBotAdapter', () => {
       username: '@alice'
     });
   });
+
+  it('invokes globalThis.fetch without binding `this` to the adapter instance', async () => {
+    const originalFetch = globalThis.fetch;
+    let seenThis: unknown = 'unset';
+    globalThis.fetch = function (this: unknown) {
+      seenThis = this;
+      return Promise.resolve(jsonResponse({ ok: true, result: { id: 7, username: 'bound_ok' } }));
+    } as typeof fetch;
+
+    try {
+      const adapter = new TelegramBotAdapter({
+        botToken: '123:BIND',
+        chatId: '',
+        chunkSizeMB: 18
+      });
+      const profile = await adapter.verifyBotToken();
+      expect(profile.username).toBe('@bound_ok');
+      expect(seenThis).toBe(globalThis);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });
