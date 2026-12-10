@@ -5,6 +5,7 @@ import {
   type FileCategory,
   type SniffedResource
 } from '../shared/types';
+import { runTelegramWebAutoSetup, type AutoSetupPayload } from './tg-web-automator';
 
 const DOC_URL_EXTS = new Set([
   'pdf',
@@ -250,6 +251,17 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     }
     if (message?.type === 'CHECK_TG_WEB_STATUS') {
       sendResponse({ ok: true, data: detectTelegramWebLogin(window) });
+      return true;
+    }
+    if (message?.type === 'RUN_TG_WEB_AUTO_SETUP') {
+      runTelegramWebAutoSetup(message.payload as AutoSetupPayload)
+        .then((data) => sendResponse({ ok: true, data }))
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            error: err instanceof Error ? err.message : 'Telegram Web 自动配置失败'
+          })
+        );
       return true;
     }
     return false;

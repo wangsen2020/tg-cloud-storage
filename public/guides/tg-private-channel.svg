@@ -35,7 +35,7 @@
   <circle cx="44" cy="309" r="6" fill="#2563EB"/>
   <circle cx="44" cy="309" r="2.5" fill="#FFFFFF"/>
   <text x="58" y="313" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">Select: Private Channel</text>
-  <text x="40" y="331" fill="#DC2626" font-family="Segoe UI, Arial, sans-serif" font-size="10.5">Name it &quot;My Cloud&quot; (not Public)</text>
+  <text x="40" y="331" fill="#DC2626" font-family="Segoe UI, Arial, sans-serif" font-size="10.5">Name: &quot;TGVault_Drive_9F4K&quot;</text>
 
   <!-- Card 2: Add Bot as Admin -->
   <rect x="284" y="16" width="252" height="338" rx="10" fill="#FFFFFF" stroke="#CBD5E1"/>
@@ -48,7 +48,7 @@
 
   <rect x="300" y="122" width="220" height="46" rx="8" fill="#FEF2F2" stroke="#EF4444" stroke-width="2"/>
   <text x="314" y="142" fill="#DC2626" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">+ Add Admin</text>
-  <text x="314" y="159" fill="#475569" font-family="Segoe UI, Arial, sans-serif" font-size="11">Search: @tgdrive_a9k2_bot</text>
+  <text x="314" y="159" fill="#475569" font-family="Segoe UI, Arial, sans-serif" font-size="11">Search: @tgvault_9f4k_bot</text>
 
   <rect x="300" y="182" width="220" height="88" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
   <text x="314" y="202" fill="#0F172A" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">Admin Rights:</text>
