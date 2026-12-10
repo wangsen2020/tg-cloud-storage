@@ -1,6 +1,6 @@
-# TG Cloud Drive (TG 聚合云盘) · v0.5.1
+# TG Cloud Drive (TG 聚合云盘) · v0.5.2
 
-[Download v0.5.1](https://github.com/wangsen2020/tg-cloud-storage/releases/tag/v0.5.1) · [Privacy policy](./PRIVACY.md)
+[Download v0.5.2](https://github.com/wangsen2020/tg-cloud-storage/releases/tag/v0.5.2) · [Privacy policy](./PRIVACY.md)
 
 [English](#english) | [中文](#中文)
 
@@ -10,6 +10,8 @@
 
 **把 Telegram 变成你的免费无限私人云盘，只需一个浏览器插件。**  
 无需命令行、无需 Docker 自建服务器，装完即可在 Chrome / Edge 中一键嗅探并转存网页上的高清图片、视频与 PDF/文档，配合高颜值网盘管理后台与自动分片传输引擎，零服务器成本实现跨设备存取。
+
+0.5.2 固定商店公开公钥，使离线包与商店版保持同一扩展 ID，便于 XDown 自动识别。
 
 ### v0.5.0：Telegram 网页视频自动转存
 
