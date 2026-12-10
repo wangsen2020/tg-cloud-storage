@@ -28,10 +28,35 @@ const chunkSizeMB = ref(props.config.chunkSizeMB);
 const checkingLogin = ref(false);
 const loginStatus = ref<TgWebLoginStatus>({ state: 'no_tab' });
 
-// Step 2 state: Bot token verification
+// Step 2 state: Bot token verification & unique username generator
 const verifyingToken = ref(false);
 const botProfile = ref<BotProfile | null>(null);
 const tokenError = ref<string | null>(null);
+const copiedUsername = ref(false);
+
+function makeRandomUsername(): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `tgdrive_${rand}_bot`;
+}
+
+const suggestedUsername = ref(makeRandomUsername());
+
+function regenerateUsername() {
+  suggestedUsername.value = makeRandomUsername();
+  copiedUsername.value = false;
+}
+
+async function copySuggestedUsername() {
+  try {
+    await navigator.clipboard.writeText(suggestedUsername.value);
+    copiedUsername.value = true;
+    setTimeout(() => {
+      copiedUsername.value = false;
+    }, 1800);
+  } catch {
+    copiedUsername.value = false;
+  }
+}
 
 // Step 3 state: Auto-detect private channel
 const detectingChats = ref(false);
@@ -255,8 +280,28 @@ onMounted(() => {
         <div class="panel-heading">第 2 步：向 @BotFather 免费创建一个云盘机器人</div>
         <div class="guide-list">
           <div class="guide-item">1. 点击下方按钮打开 <strong>@BotFather</strong>，点击 Start 后发送 <code>/newbot</code>。</div>
-          <div class="guide-item">2. 按提示输入机器人显示名称与以 <code>bot</code> 结尾的用户名（如 <code>my_cloud_drive_bot</code>）。</div>
-          <div class="guide-item">3. 复制 BotFather 回复的 HTTP API Token 粘贴到下方并验证。</div>
+          <div class="guide-item">
+            2. <strong>第 1 问（显示名称）</strong>：随便起个好记的名字（可中文、可重复，例如 <code>我的私人云盘</code>）。
+          </div>
+          <div class="guide-item">
+            3. <strong>第 2 问（全网唯一用户名）</strong>：必须纯英文/数字/下划线且以 <code>bot</code> 结尾（可直接复制下方随机生成的用户名）。
+          </div>
+          <div class="guide-item">4. 收到带 <code>Use this token to access the HTTP API</code> 的回复后，复制 Token 粘贴到下方并验证。</div>
+        </div>
+
+        <div class="h-row form-line">
+          <label class="ctl-label field-label" for="ob-rand-username">推荐用户名</label>
+          <input
+            id="ob-rand-username"
+            :value="suggestedUsername"
+            readonly
+            type="text"
+            class="ctl-input field-input"
+          />
+          <button type="button" class="ctl-btn" @click="copySuggestedUsername">
+            {{ copiedUsername ? '已复制' : '复制用户名' }}
+          </button>
+          <button type="button" class="ctl-btn" @click="regenerateUsername">换一个</button>
         </div>
 
         <div class="h-row action-row">
@@ -265,15 +310,41 @@ onMounted(() => {
             class="ctl-btn ctl-btn-primary"
             @click="openExternal('https://web.telegram.org/k/#@BotFather')"
           >
-            网页版打开 @BotFather
+            在 Telegram Web 打开 @BotFather
           </button>
-          <button
-            type="button"
-            class="ctl-btn"
-            @click="openExternal('https://t.me/BotFather')"
-          >
-            客户端打开 @BotFather
-          </button>
+        </div>
+
+        <!-- @BotFather Chat Preview Diagram -->
+        <div class="preview-diagram">
+          <div class="diagram-title">@BotFather 对话关键步骤示意（照着发 3 条消息）</div>
+          <div class="bubble-row bubble-me">
+            <span class="bubble-tag">你</span>
+            <span class="bubble-text"><code>/newbot</code></span>
+          </div>
+          <div class="bubble-row bubble-bot">
+            <span class="bubble-tag">BotFather</span>
+            <span class="bubble-text">... Please <strong>choose a name</strong> for your bot.</span>
+          </div>
+          <div class="bubble-row bubble-me">
+            <span class="bubble-tag">你</span>
+            <span class="bubble-text"><code>我的私人云盘</code>（显示名，可中文）</span>
+          </div>
+          <div class="bubble-row bubble-bot">
+            <span class="bubble-tag">BotFather</span>
+            <span class="bubble-text">
+              ... <strong>choose a username</strong> ... It must <strong>end in `bot`</strong>.
+            </span>
+          </div>
+          <div class="bubble-row bubble-me">
+            <span class="bubble-tag">你</span>
+            <span class="bubble-text"><code>{{ suggestedUsername }}</code>（唯一用户名）</span>
+          </div>
+          <div class="bubble-row bubble-bot">
+            <span class="bubble-tag">BotFather</span>
+            <span class="bubble-text">
+              Done! <strong>Use this token to access the HTTP API:</strong> <code>123456:AAH...</code>
+            </span>
+          </div>
         </div>
 
         <div class="h-row form-line">
@@ -319,6 +390,21 @@ onMounted(() => {
           <div class="guide-item">3. 在该频道内<strong>任意发送一条消息</strong>（如 <code>hello</code>），再点击下方「自动获取频道 Chat ID」。</div>
         </div>
 
+        <div class="preview-diagram">
+          <div class="diagram-title">Telegram Web 操作关键词路径示意</div>
+          <div class="path-steps">
+            <span class="path-chip">1. New Channel（新建频道）</span>
+            <span class="path-arrow">→</span>
+            <span class="path-chip">2. Private（私有频道）</span>
+            <span class="path-arrow">→</span>
+            <span class="path-chip">3. Administrators（管理员）</span>
+            <span class="path-arrow">→</span>
+            <span class="path-chip">4. Add Admin（添加机器人 · 勾选 Post Messages）</span>
+            <span class="path-arrow">→</span>
+            <span class="path-chip">5. 频道内发 <code>hi</code></span>
+          </div>
+        </div>
+
         <div class="h-row action-row">
           <button
             type="button"
@@ -327,6 +413,13 @@ onMounted(() => {
             @click="handleDetectChats"
           >
             {{ detectingChats ? '读取频道消息中...' : '自动获取频道 Chat ID' }}
+          </button>
+          <button
+            type="button"
+            class="ctl-btn"
+            @click="openExternal('https://web.telegram.org/k/')"
+          >
+            在 Telegram Web 打开
           </button>
           <span v-if="!botToken.trim()" class="ctl-label hint-warn">请先完成第 2 步填写 Bot Token</span>
         </div>
@@ -428,8 +521,10 @@ onMounted(() => {
 <style scoped>
 .wizard-wrap {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 10px;
   display: flex;
   justify-content: center;
@@ -438,8 +533,9 @@ onMounted(() => {
 }
 
 .wizard-card {
-  width: 780px;
-  max-width: 100%;
+  width: 100%;
+  max-width: 780px;
+  min-width: 0;
   background: #ffffff;
   border: 1px solid #e5e7eb;
   border-radius: 10px;
@@ -452,6 +548,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   padding-bottom: 10px;
   border-bottom: 1px solid #e5e7eb;
   margin-bottom: 10px;
@@ -459,8 +556,9 @@ onMounted(() => {
 
 .wizard-title-col {
   flex: 1;
-  min-width: 0;
+  min-width: 240px;
   margin-right: 10px;
+  margin-bottom: 6px;
 }
 
 .wizard-title {
@@ -557,6 +655,11 @@ onMounted(() => {
 }
 
 .form-line {
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.form-line > * {
   margin-bottom: 10px;
 }
 
@@ -566,7 +669,7 @@ onMounted(() => {
 
 .field-input {
   flex: 1;
-  min-width: 180px;
+  min-width: 140px;
 }
 
 .hint-warn {
@@ -634,6 +737,80 @@ onMounted(() => {
 .summary-k {
   font-weight: 600;
   color: #374151;
+}
+
+.preview-diagram {
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.diagram-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 8px;
+}
+
+.bubble-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 4px 8px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+
+.bubble-row:last-child {
+  margin-bottom: 0;
+}
+
+.bubble-me {
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.bubble-bot {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+}
+
+.bubble-tag {
+  font-weight: 700;
+  margin-right: 8px;
+  flex-shrink: 0;
+}
+
+.bubble-text {
+  line-height: 1.4;
+}
+
+.path-steps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.path-chip {
+  background: #ffffff;
+  border: 1px solid #bae6fd;
+  color: #0369a1;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  margin-right: 6px;
+  margin-bottom: 6px;
+}
+
+.path-arrow {
+  color: #64748b;
+  margin-right: 6px;
+  margin-bottom: 6px;
+  font-weight: 700;
 }
 
 .nav-row {
