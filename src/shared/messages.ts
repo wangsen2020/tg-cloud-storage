@@ -7,6 +7,9 @@ export interface UploadResourcePayload {
   mimeType?: string;
   folderId?: number;
   pageTitle?: string;
+  expectedDocument?: boolean;
+  inlineMedia?: string;
+  telegramStream?: boolean;
 }
 
 export interface TgWebLoginStatus {

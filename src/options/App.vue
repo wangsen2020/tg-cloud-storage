@@ -4,7 +4,6 @@ import {
   extractFilenameFromUrl,
   formatBytes,
   formatDateTime,
-  inferCategory,
   type CloudFileRecord,
   type CloudFolderRecord,
   type FileCategory,
@@ -16,10 +15,9 @@ import { APP_VERSION } from '../shared/version';
 import type { TransferBroadcastMessage } from '../shared/messages';
 import { DEFAULT_CONFIG, getConfig, saveConfig, subscribeConfig } from '../storage/config';
 import {
-  addFileRecord,
   createEmptyStats,
   createFolder,
-  emptyTrash,
+  listTrashedFiles,
   exportSnapshot,
   getFolderPath,
   getSummaryCounts,
@@ -34,6 +32,10 @@ import {
   trashFile
 } from '../storage/db';
 import { TelegramBotAdapter } from '../storage/adapters/telegram';
+import ToolbarIconButton from './components/ToolbarIconButton.vue';
+import GridCover from './components/GridCover.vue';
+import { stageUpload, runUpload, resizeCover } from '../storage/uploads';
+import { db, cacheCover } from '../storage/db';
 import FileIcon from '../shared/FileIcon.vue';
 import SettingsDrawer from './components/SettingsDrawer.vue';
 import PreviewModal from './components/PreviewModal.vue';
@@ -74,7 +76,15 @@ const keyword = ref('');
 const page = ref(1);
 const pageSize = 15;
 const totalFiles = ref(0);
-const viewMode = ref<'list' | 'grid'>('list');
+const viewModeKey = 'tg-cloud-view-mode';
+function preferredViewMode(): 'list' | 'grid' {
+  try { return localStorage.getItem(viewModeKey) === 'grid' ? 'grid' : 'list'; }
+  catch { return 'list'; }
+}
+const viewMode = ref(preferredViewMode());
+watch(viewMode, mode => {
+  try { localStorage.setItem(viewModeKey, mode); } catch { /* Storage may be unavailable. */ }
+}, { flush: 'sync' });
 
 const selectedIds = ref<number[]>([]);
 const loading = ref(false);
@@ -105,6 +115,7 @@ const allSelected = computed(
   () => files.value.length > 0 && files.value.every((f) => f.id && selectedIds.value.includes(f.id))
 );
 
+watch(settingsOpen, async open=>{if(open) allFolders.value=await listAllFolders()});
 let unsubscribeCfg: (() => void) | null = null;
 
 function showNotice(ok: boolean, text: string) {
@@ -128,40 +139,48 @@ function upsertTask(task: TransferTask) {
   }
 }
 
+function resumeUpload(id:string) { void chrome.runtime.sendMessage({type:"tgcloud:resume",id}); }
 function dismissTask(id: string) {
   tasks.value = tasks.value.filter((t) => t.id !== id);
 }
 
+const pageStarts=new Map<number,[number,number]>();
+let viewSerial=0;
 async function refreshView() {
+  const serial=++viewSerial;
+  if(page.value===1) pageStarts.clear();
   loading.value = true;
   try {
     const isTrash = activeNav.value === 'trash';
     const isAllRoot = activeNav.value === 'all' && !keyword.value.trim();
 
-    const [queryRes, summaryRes, folderList, pathChain, flatFolders] = await Promise.all([
+    const [queryRes, summaryRes, folderList, pathChain] = await Promise.all([
       queryFiles({
         folderId: activeNav.value === 'all' && !keyword.value.trim() ? currentFolderId.value : null,
         category: activeNav.value === 'all' || isTrash ? 'all' : activeNav.value,
         status: isTrash ? 'trashed' : 'active',
         keyword: keyword.value,
-        page: page.value,
+        page: page.value, before:keyword.value.trim()?undefined:pageStarts.get(page.value),
         pageSize
       }),
       getSummaryCounts(),
       isAllRoot ? listFolders(currentFolderId.value) : Promise.resolve([]),
-      activeNav.value === 'all' ? getFolderPath(currentFolderId.value) : Promise.resolve([]),
-      listAllFolders()
+      activeNav.value === 'all' ? getFolderPath(currentFolderId.value) : Promise.resolve([])
     ]);
 
+    if(serial!==viewSerial) return;
+    const last=queryRes.items[queryRes.items.length-1];
+    if(last?.id) pageStarts.set(page.value+1,[last.createdAt,last.id]);
+    if(!queryRes.items.length && page.value>1){page.value--;return}
     files.value = queryRes.items;
     totalFiles.value = queryRes.total;
     stats.value = summaryRes;
     folders.value = folderList;
     breadcrumbs.value = pathChain;
-    allFolders.value = flatFolders;
+
     selectedIds.value = [];
   } finally {
-    loading.value = false;
+    if(serial===viewSerial) loading.value = false;
   }
 }
 
@@ -228,7 +247,6 @@ async function uploadBlobList(entries: Array<{ blob: Blob; name: string; mime: s
     showNotice(false, '请先配置 Telegram Bot Token 与 Chat ID');
     return;
   }
-  const adapter = new TelegramBotAdapter(config.value);
   const targetFolderId = activeNav.value === 'all' ? currentFolderId.value : config.value.defaultFolderId || 0;
 
   for (const entry of entries) {
@@ -243,34 +261,9 @@ async function uploadBlobList(entries: Array<{ blob: Blob; name: string; mime: s
       updatedAt: Date.now()
     });
     try {
-      const chunks = await adapter.uploadBlob(entry.blob, entry.name, entry.mime, (percent, detail) => {
-        upsertTask({
-          id: taskId,
-          kind: 'upload',
-          name: entry.name,
-          progress: percent,
-          status: 'running',
-          detail,
-          updatedAt: Date.now()
-        });
-      });
-
-      const now = Date.now();
-      await addFileRecord({
-        folderId: targetFolderId,
-        name: entry.name,
-        mimeType: entry.mime || 'application/octet-stream',
-        size: entry.blob.size,
-        category: inferCategory(entry.name, entry.mime),
-        status: 'active',
-        provider: 'telegram',
-        chunks,
-        sourceUrl: entry.sourceUrl,
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: 0
-      });
-
+      await stageUpload({id:taskId,name:entry.name,mime:entry.mime,folderId:targetFolderId,sourceUrl:entry.sourceUrl},entry.blob);
+      const saved=await runUpload(taskId,(progress,detail)=>upsertTask({id:taskId,name:entry.name,kind:'upload',status:'running',progress,detail,updatedAt:Date.now()}));
+      const chunks=saved.chunks;
       upsertTask({
         id: taskId,
         kind: 'upload',
@@ -381,6 +374,11 @@ async function handleRenameFile(file: CloudFileRecord) {
   await refreshView();
 }
 
+async function rememberCover(file:CloudFileRecord,blob:Blob) {
+  if(!file.id || !['image','video'].includes(file.category) || await db.thumbs.get(file.id)) return;
+  const cover=file.category==='image'?await resizeCover(blob):await (await import('../storage/frame')).videoFrame(blob);
+  await cacheCover(file.id,cover);
+}
 async function handlePreview(file: CloudFileRecord) {
   previewFile.value = file;
   previewBlob.value = null;
@@ -388,7 +386,9 @@ async function handlePreview(file: CloudFileRecord) {
   previewLoading.value = true;
   try {
     const adapter = new TelegramBotAdapter(config.value);
-    previewBlob.value = await adapter.downloadChunks(file.chunks, file.mimeType);
+    const blob=await adapter.downloadChunks(file.chunks,file.mimeType);
+    void rememberCover(file,blob).catch(()=>{});
+    if(previewFile.value?.id===file.id) previewBlob.value=blob;
   } catch (err) {
     previewError.value = err instanceof Error ? err.message : '拉取文件分片失败';
   } finally {
@@ -420,6 +420,7 @@ async function handleDownload(file: CloudFileRecord) {
         updatedAt: Date.now()
       });
     });
+    void rememberCover(file,blob).catch(()=>{});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -460,18 +461,26 @@ async function handleRestoreFile(file: CloudFileRecord) {
   await refreshView();
 }
 
+function remoteParts(file:CloudFileRecord){
+  return file.coverMessageId ? [...file.chunks,{index:0,messageId:file.coverMessageId,fileId:file.thumbFileId!,size:0}] : file.chunks;
+}
+const deleting = ref(false);
+
+async function deleteFromDrive(file: CloudFileRecord, adapter: TelegramBotAdapter) {
+  await adapter.deleteChunks(remoteParts(file));
+  await permanentlyDeleteFile(file.id!);
+}
 async function handleHardDelete(file: CloudFileRecord) {
-  if (!window.confirm(`确认彻底删除「${file.name}」并同步清理 Telegram 分片消息吗？`)) return;
+  if (deleting.value || !window.confirm(`确认彻底删除「${file.name}」及其在 Telegram 私有频道中的文件吗？`)) return;
+  deleting.value = true;
   try {
-    if (isConfigured.value && file.chunks.length > 0) {
-      const adapter = new TelegramBotAdapter(config.value);
-      await adapter.deleteChunks(file.chunks);
-    }
-    await permanentlyDeleteFile(file.id!);
+    await deleteFromDrive(file, new TelegramBotAdapter(await getConfig()));
     await refreshView();
     showNotice(true, `已彻底删除「${file.name}」`);
   } catch (err) {
-    showNotice(false, err instanceof Error ? err.message : '删除失败');
+    showNotice(false, err instanceof Error ? err.message : '删除失败，文件保留在回收站');
+  } finally {
+    deleting.value = false;
   }
 }
 
@@ -490,20 +499,30 @@ async function handleBatchRestore() {
 }
 
 async function handleEmptyTrash() {
-  if (!window.confirm('确认清空回收站并删除关联的 Telegram 频道分片消息吗？')) return;
-  const trashed = await emptyTrash();
-  if (isConfigured.value) {
-    const adapter = new TelegramBotAdapter(config.value);
+  if (deleting.value || !window.confirm('确认清空回收站，并删除这些文件在 Telegram 私有频道中的副本吗？')) return;
+  deleting.value = true;
+  try {
+    const adapter = new TelegramBotAdapter(await getConfig());
+    const trashed = await listTrashedFiles();
+    let deleted = 0;
+    let failure = '';
     for (const item of trashed) {
       try {
-        await adapter.deleteChunks(item.chunks);
-      } catch {
-        // continue cleaning remaining items
+        await deleteFromDrive(item, adapter);
+        deleted++;
+      } catch (err) {
+        failure ||= err instanceof Error ? err.message : 'Telegram 删除失败';
       }
     }
+    await refreshView();
+    const remaining = trashed.length - deleted;
+    if (remaining) showNotice(false, `已删除 ${deleted} 项，${remaining} 项仍在回收站。 ${failure}`);
+    else showNotice(true, `已清空回收站（共 ${deleted} 项）`);
+  } catch (err) {
+    showNotice(false, err instanceof Error ? err.message : '清空回收站失败');
+  } finally {
+    deleting.value = false;
   }
-  await refreshView();
-  showNotice(true, `已清空回收站（共 ${trashed.length} 项）`);
 }
 
 async function handleExportSnapshot() {
@@ -604,6 +623,7 @@ function openGuidePage() {
 }
 
 onMounted(async () => {
+  for (const job of await db.jobs.toArray()) upsertTask({id:job.id,kind:'upload',name:job.name,status:'error',progress:0,error:job.sending!==null?'分片结果待核实':'可继续上传',updatedAt:Date.now()});
   if (typeof window !== 'undefined' && window.location.search.includes('onboarding=1')) {
     forceOnboarding.value = true;
   }
@@ -658,6 +678,7 @@ onBeforeUnmount(() => {
             :key="key"
             type="button"
             class="ctl-btn nav-item"
+            :title="CATEGORY_LABELS[key]" :aria-label="CATEGORY_LABELS[key]"
             :class="{ 'nav-active': activeNav === key }"
             @click="selectNav(key)"
           >
@@ -745,7 +766,7 @@ onBeforeUnmount(() => {
               v-if="activeNav === 'trash'"
               type="button"
               class="ctl-btn ctl-btn-danger"
-              :disabled="stats.trash === 0"
+              :disabled="stats.trash === 0 || deleting"
               @click="handleEmptyTrash"
             >
               清空回收站
@@ -759,47 +780,14 @@ onBeforeUnmount(() => {
               class="ctl-input search-input"
               placeholder="搜索文件名..."
             />
-            <button
-              type="button"
-              class="ctl-btn"
-              :class="{ 'ctl-btn-active': viewMode === 'list' }"
-              @click="viewMode = 'list'"
-            >
-              列表
-            </button>
-            <button
-              type="button"
-              class="ctl-btn"
-              :class="{ 'ctl-btn-active': viewMode === 'grid' }"
-              @click="viewMode = 'grid'"
-            >
-              网格
-            </button>
-            <button
-              type="button"
-              class="ctl-btn"
-              :disabled="page <= 1"
-              @click="page = 1"
-            >
-              首页
-            </button>
-            <button
-              type="button"
-              class="ctl-btn"
-              :disabled="page <= 1"
-              @click="page = Math.max(1, page - 1)"
-            >
-              上页
-            </button>
-            <span class="ctl-label page-text">{{ page }} / {{ totalPages }}</span>
-            <button
-              type="button"
-              class="ctl-btn"
-              :disabled="page >= totalPages"
-              @click="page = Math.min(totalPages, page + 1)"
-            >
-              下页
-            </button>
+            <ToolbarIconButton icon="list" label="列表视图" :pressed="viewMode === 'list'" @click="viewMode = 'list'" />
+            <ToolbarIconButton icon="grid" label="网格视图" :pressed="viewMode === 'grid'" @click="viewMode = 'grid'" />
+            <div class="h-row pager" role="group" aria-label="分页">
+              <ToolbarIconButton icon="first" label="返回首页" :disabled="page <= 1" @click="page = 1" />
+              <ToolbarIconButton icon="previous" label="上一页" :disabled="page <= 1" @click="page = Math.max(1, page - 1)" />
+              <span class="ctl-label page-text">{{ page }} / {{ totalPages }}</span>
+              <ToolbarIconButton icon="next" label="下一页" :disabled="page >= totalPages" @click="page = Math.min(totalPages, page + 1)" />
+            </div>
           </div>
         </div>
 
@@ -954,6 +942,7 @@ onBeforeUnmount(() => {
                   <button
                     type="button"
                     class="ctl-btn ctl-btn-primary"
+                    :disabled="deleting"
                     @click="handleRestoreFile(file)"
                   >
                     恢复
@@ -961,6 +950,7 @@ onBeforeUnmount(() => {
                   <button
                     type="button"
                     class="ctl-btn ctl-btn-danger"
+                    :disabled="deleting"
                     @click="handleHardDelete(file)"
                   >
                     彻底删除
@@ -1002,7 +992,7 @@ onBeforeUnmount(() => {
                 :class="`type-${file.category}`"
                 @click="handlePreview(file)"
               >
-                <FileIcon :kind="file.category" :size="38" />
+                <GridCover :file="file" />
               </div>
               <div class="grid-title" :title="file.name" @click="handlePreview(file)">
                 {{ file.name }}
@@ -1029,9 +1019,19 @@ onBeforeUnmount(() => {
                   v-else
                   type="button"
                   class="ctl-btn ctl-btn-primary"
+                  :disabled="deleting"
                   @click="handleRestoreFile(file)"
                 >
                   恢复
+                </button>
+                <button
+                  v-if="activeNav === 'trash'"
+                  type="button"
+                  class="ctl-btn ctl-btn-danger"
+                  :disabled="deleting"
+                  @click="handleHardDelete(file)"
+                >
+                  彻底删除
                 </button>
               </div>
             </div>
@@ -1081,7 +1081,7 @@ onBeforeUnmount(() => {
       @download="handleDownload"
     />
 
-    <TransferToast :tasks="tasks" @dismiss="dismissTask" />
+    <TransferToast @pause="id => db.jobs.update(id,{paused:true})" @resume="resumeUpload" :tasks="tasks" @dismiss="dismissTask" />
   </div>
 </template>
 
@@ -1317,7 +1317,10 @@ onBeforeUnmount(() => {
   width: 170px;
 }
 
+.pager { flex-shrink: 0; }
+
 .page-text {
+  white-space: nowrap;
   padding: 0 4px;
 }
 
@@ -1613,6 +1616,12 @@ onBeforeUnmount(() => {
   margin-top: auto;
 }
 
+@media (max-width: 600px) {
+  .sidebar { width: 46px; padding: 5px; }
+  .sidebar .nav-label, .sidebar .nav-count, .sidebar .pool-card { display: none; }
+  .sidebar .nav-item { justify-content: center; padding: 5px; }
+  .grid-card { max-width: 100%; }
+}
 .hidden-input {
   display: none;
 }

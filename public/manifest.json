@@ -2,10 +2,11 @@
   "manifest_version": 3,
   "name": "TG Cloud Drive - 免费 Telegram 聚合云盘",
   "short_name": "TG Cloud",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "将 Telegram 变成免费无限私人云盘，一键嗅探并上传网页图片、视频与文档。",
   "permissions": [
     "storage",
+    "offscreen",
     "contextMenus",
     "tabs",
     "scripting",

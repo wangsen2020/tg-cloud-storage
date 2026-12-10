@@ -19,6 +19,10 @@ export interface CloudFileRecord {
   status: FileStatus;
   provider: StorageProviderId;
   chunks: ChunkRef[];
+  thumbFileId?: string;
+  coverMessageId?: number;
+  transferKey?: string;
+  quality?: string;
   sourceUrl?: string;
   pageTitle?: string;
   createdAt: number;

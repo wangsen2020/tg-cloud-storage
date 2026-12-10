@@ -46,6 +46,7 @@ export interface DetectedChat {
 }
 
 interface TgMediaRef {
+  thumbnail?: { file_id: string };
   file_id: string;
   file_size?: number;
   file_name?: string;
@@ -62,6 +63,8 @@ interface TgMessage {
   video_note?: TgMediaRef;
   photo?: TgMediaRef[];
 }
+
+export class TelegramRejected extends Error {}
 
 export function extractMessageFileId(msg: TgMessage): string | null {
   if (msg.document?.file_id) return msg.document.file_id;
@@ -180,6 +183,7 @@ export class TelegramBotAdapter implements StorageAdapter {
         continue;
       }
 
+      if(data.ok===false && data.error_code && data.error_code<500) throw new TelegramRejected(data.description || 'Telegram 拒绝请求');
       throw new Error(
         data.description || `Telegram API 请求失败 (${response.status} ${method})`
       );
@@ -258,14 +262,15 @@ export class TelegramBotAdapter implements StorageAdapter {
     blob: Blob,
     filename: string,
     _mimeType: string,
-    onProgress?: (percent: number, detail?: string) => void
+    onProgress?: (percent: number, detail?: string) => void,
+    checkpoint?: { confirmed: ChunkRef[]; before(index: number): Promise<void>; after(ref: ChunkRef, thumb?: string): Promise<void>; thumbnail?: Blob }
   ): Promise<ChunkRef[]> {
     this.ensureConfigured();
     const totalSize = blob.size;
     const totalChunks = Math.max(1, Math.ceil(totalSize / this.chunkSizeBytes));
-    const chunks: ChunkRef[] = [];
+    const chunks: ChunkRef[] = [...(checkpoint?.confirmed ?? [])];
 
-    for (let index = 0; index < totalChunks; index += 1) {
+    for (let index = chunks.length; index < totalChunks; index += 1) {
       const start = index * this.chunkSizeBytes;
       const end = Math.min(totalSize, start + this.chunkSizeBytes);
       const sliceBlob = totalChunks === 1 ? blob : blob.slice(start, end);
@@ -290,6 +295,8 @@ export class TelegramBotAdapter implements StorageAdapter {
         form.append('caption', `${filename} [${index + 1}/${totalChunks}]`);
       }
 
+      if (index === 0 && checkpoint?.thumbnail) form.append('thumbnail', checkpoint.thumbnail, 'cover.jpg');
+      await checkpoint?.before(index);
       const msg = await this.requestApi<TgMessage>(
         'sendDocument',
         {
@@ -305,12 +312,14 @@ export class TelegramBotAdapter implements StorageAdapter {
         throw new Error(`Telegram 未返回分片 ${index + 1} 的 file_id`);
       }
 
-      chunks.push({
+      const ref = {
         index,
         fileId,
         messageId: msg.message_id,
         size: sliceBlob.size
-      });
+      };
+      await checkpoint?.after(ref, (msg.document ?? msg.video ?? msg.animation)?.thumbnail?.file_id);
+      chunks.push(ref);
 
       onProgress?.(
         Math.round(((index + 1) / totalChunks) * 100),
@@ -366,23 +375,19 @@ export class TelegramBotAdapter implements StorageAdapter {
 
   async deleteChunks(chunks: ChunkRef[]): Promise<void> {
     this.ensureConfigured();
-    for (const chunk of chunks) {
+    for (const { messageId } of chunks) {
       try {
-        await this.requestApi<boolean>('deleteMessage', {
+        const deleted = await this.requestApi<boolean>('deleteMessage', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chat_id: this.chatId,
-            message_id: chunk.messageId
-          })
+          body: JSON.stringify({ chat_id: this.chatId, message_id: messageId })
         });
+        if (!deleted) throw new Error('Telegram 未确认删除');
       } catch (err) {
-        const message = err instanceof Error ? err.message.toLowerCase() : '';
-        if (
-          message.includes('message to delete not found') ||
-          message.includes("message can't be deleted")
-        ) {
-          continue;
+        const message = err instanceof Error ? err.message : String(err);
+        if (/message to delete not found/i.test(message)) continue;
+        if (/message can(?:not|'t) be deleted/i.test(message)) {
+          throw new Error('Telegram 拒绝删除频道消息。消息超出 48 小时或机器人无删除权限时，请在频道中手动删除。');
         }
         throw err;
       }
@@ -397,7 +402,11 @@ export class TelegramBotAdapter implements StorageAdapter {
       `tg-cloud-index-${stamp}.json`,
       'application/json'
     );
-    return { fileId: refs[0].fileId, messageId: refs[0].messageId };
+    if (refs.length===1) return {fileId:refs[0].fileId,messageId:refs[0].messageId};
+    const manifest=new Blob([JSON.stringify({format:'tg-cloud-index-parts-v1',parts:refs})],{type:'application/json'});
+    if(manifest.size>this.chunkSizeBytes) throw Error('索引分片清单超出单片容量');
+    const [head]=await this.uploadBlob(manifest,'tg-cloud-index-parts.json','application/json');
+    return {fileId:head.fileId,messageId:head.messageId};
   }
 
   async restoreIndexFromTelegram(fileId: string): Promise<string> {
@@ -405,6 +414,10 @@ export class TelegramBotAdapter implements StorageAdapter {
       [{ index: 0, fileId, messageId: 0, size: 0 }],
       'application/json'
     );
-    return blob.text();
+    const text=await blob.text();
+    const manifest=JSON.parse(text);
+    if(manifest?.format==='tg-cloud-index-parts-v1' && Array.isArray(manifest.parts))
+      return (await this.downloadChunks(manifest.parts,'application/json')).text();
+    return text;
   }
 }
