@@ -10,6 +10,7 @@ import {
 import type { RuntimeResponse, SniffResourcesResult } from '../shared/messages';
 import { DEFAULT_CONFIG, getConfig } from '../storage/config';
 import { listAllFolders } from '../storage/db';
+import FileIcon from '../shared/FileIcon.vue';
 
 type FilterTab = 'all' | 'image' | 'video' | 'document';
 
@@ -27,6 +28,7 @@ const activeTab = ref<FilterTab>('all');
 const resources = ref<SniffedResource[]>([]);
 const selectedUrls = ref<string[]>([]);
 const itemStates = ref<Record<string, ItemState>>({});
+const failedThumbs = ref<Record<string, boolean>>({});
 
 const sniffing = ref(false);
 const batchRunning = ref(false);
@@ -332,12 +334,15 @@ onMounted(async () => {
           @change="toggleItem(item.url)"
         />
         <img
-          v-if="item.category === 'image'"
+          v-if="item.category === 'image' && !failedThumbs[item.url]"
           :src="item.url"
           alt=""
           class="thumb-img"
+          @error="failedThumbs[item.url] = true"
         />
-        <div v-else class="thumb-badge">{{ categoryBadgeText(item.category) }}</div>
+        <div v-else class="thumb-badge">
+          <FileIcon :kind="item.category" :size="22" />
+        </div>
 
         <div class="res-info">
           <div class="res-name" :title="item.filename">{{ item.filename }}</div>
@@ -538,10 +543,8 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #dbeafe;
-  color: #1d4ed8;
-  font-weight: 700;
-  font-size: 11px;
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
 }
 
 .res-info {
