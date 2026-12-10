@@ -9,6 +9,7 @@ import type {
   RuntimeRequest,
   RuntimeResponse,
   SniffResourcesResult,
+  TgWebLoginStatus,
   UploadResourcePayload
 } from '../shared/messages';
 import { getConfig } from '../storage/config';
@@ -268,9 +269,41 @@ async function getMergedSniffedResources(tabId: number): Promise<SniffResourcesR
   };
 }
 
+async function checkTelegramWebLoginStatus(): Promise<TgWebLoginStatus> {
+  const tabs = await chrome.tabs.query({ url: 'https://web.telegram.org/*' });
+  if (!tabs.length || !tabs[0].id) {
+    return { state: 'no_tab' };
+  }
+  const tab = tabs[0];
+  try {
+    const res = (await chrome.tabs.sendMessage(tab.id!, {
+      type: 'CHECK_TG_WEB_STATUS'
+    })) as RuntimeResponse<{ loggedIn: boolean; url: string }> | undefined;
+    if (res?.ok && res.data) {
+      return {
+        state: res.data.loggedIn ? 'logged_in' : 'not_logged_in',
+        tabId: tab.id,
+        url: res.data.url || tab.url
+      };
+    }
+  } catch {
+    return { state: 'need_refresh', tabId: tab.id, url: tab.url };
+  }
+  return { state: 'not_logged_in', tabId: tab.id, url: tab.url };
+}
+
 if (typeof chrome !== 'undefined' && chrome.runtime) {
-  chrome.runtime.onInstalled.addListener(() => {
+  chrome.runtime.onInstalled.addListener((details) => {
     setupContextMenus();
+    if (details.reason === 'install') {
+      void getConfig().then((cfg) => {
+        if (!cfg.botToken || !cfg.chatId) {
+          void chrome.tabs.create({
+            url: chrome.runtime.getURL('options.html?onboarding=1')
+          });
+        }
+      });
+    }
   });
   setupContextMenus();
 
@@ -301,6 +334,18 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
   });
 
   chrome.runtime.onMessage.addListener((message: RuntimeRequest, _sender, sendResponse) => {
+    if (message?.type === 'CHECK_TG_WEB_LOGIN') {
+      checkTelegramWebLoginStatus()
+        .then((data) => sendResponse({ ok: true, data }))
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            error: err instanceof Error ? err.message : '登录状态检测失败'
+          })
+        );
+      return true;
+    }
+
     if (message?.type === 'GET_TAB_SNIFFED_RESOURCES') {
       getMergedSniffedResources(message.tabId)
         .then((data) => sendResponse({ ok: true, data }))

@@ -25,6 +25,26 @@ interface TgChat {
   type: string;
 }
 
+interface TgUpdate {
+  update_id: number;
+  message?: { chat: TgChat };
+  channel_post?: { chat: TgChat };
+  my_chat_member?: { chat: TgChat };
+}
+
+export interface BotProfile {
+  id: number;
+  username: string;
+  firstName: string;
+}
+
+export interface DetectedChat {
+  id: string;
+  title: string;
+  type: string;
+  username?: string;
+}
+
 interface TgMessage {
   message_id: number;
   document?: {
@@ -74,6 +94,12 @@ export class TelegramBotAdapter implements StorageAdapter {
     this.maxRetries = options?.maxRetries ?? 3;
   }
 
+  private ensureToken(): void {
+    if (!this.botToken) {
+      throw new Error('请先填写 Telegram Bot Token');
+    }
+  }
+
   private ensureConfigured(): void {
     if (!this.botToken || !this.chatId) {
       throw new Error('请先在设置中配置 Telegram Bot Token 与频道 Chat ID');
@@ -84,8 +110,12 @@ export class TelegramBotAdapter implements StorageAdapter {
     return `${this.apiBase}/bot${this.botToken}/${method}`;
   }
 
-  private async requestApi<T>(method: string, init?: RequestInit): Promise<T> {
-    this.ensureConfigured();
+  private async requestApi<T>(method: string, init?: RequestInit, requireChat = true): Promise<T> {
+    if (requireChat) {
+      this.ensureConfigured();
+    } else {
+      this.ensureToken();
+    }
     let attempt = 0;
 
     while (true) {
@@ -108,6 +138,39 @@ export class TelegramBotAdapter implements StorageAdapter {
         data.description || `Telegram API 请求失败 (${response.status} ${method})`
       );
     }
+  }
+
+  async verifyBotToken(): Promise<BotProfile> {
+    const me = await this.requestApi<TgUser>('getMe', undefined, false);
+    return {
+      id: me.id,
+      username: me.username ? `@${me.username}` : me.first_name || String(me.id),
+      firstName: me.first_name || me.username || String(me.id)
+    };
+  }
+
+  async detectRecentChats(): Promise<DetectedChat[]> {
+    const updates = await this.requestApi<TgUpdate[]>(
+      'getUpdates?limit=30&allowed_updates=%5B%22message%22%2C%22channel_post%22%2C%22my_chat_member%22%5D',
+      undefined,
+      false
+    );
+    const map = new Map<string, DetectedChat>();
+    for (const u of updates) {
+      const chat = u.channel_post?.chat || u.my_chat_member?.chat || u.message?.chat;
+      if (!chat) continue;
+      const id = String(chat.id);
+      if (map.has(id)) continue;
+      map.set(id, {
+        id,
+        title:
+          chat.title ||
+          (chat.username ? `@${chat.username}` : chat.first_name || `Chat ${chat.id}`),
+        type: chat.type,
+        username: chat.username ? `@${chat.username}` : undefined
+      });
+    }
+    return Array.from(map.values());
   }
 
   async testConnection(): Promise<ConnectionInfo> {
