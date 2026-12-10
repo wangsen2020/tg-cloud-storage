@@ -210,4 +210,34 @@ describe('TelegramBotAdapter', () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  it('resolves accessible chat candidates and returns null on inaccessible chat', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          ok: true,
+          result: { id: -1005917764703, title: 'My Private Cloud', type: 'channel' }
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ ok: false, error_code: 400, description: 'Bad Request: chat not found' }, 400)
+      );
+
+    const adapter = new TelegramBotAdapter(
+      { botToken: '123:ABC', chatId: '', chunkSizeMB: 18 },
+      { fetchImpl: fetchMock }
+    );
+
+    const okChat = await adapter.tryResolveChat('-1005917764703');
+    expect(okChat).toEqual({
+      id: '-1005917764703',
+      title: 'My Private Cloud',
+      type: 'channel',
+      username: undefined
+    });
+
+    const missing = await adapter.tryResolveChat('-5917764703');
+    expect(missing).toBeNull();
+  });
 });

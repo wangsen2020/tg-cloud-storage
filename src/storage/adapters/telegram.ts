@@ -111,7 +111,12 @@ export class TelegramBotAdapter implements StorageAdapter {
     return `${this.apiBase}/bot${this.botToken}/${method}`;
   }
 
-  private async requestApi<T>(method: string, init?: RequestInit, requireChat = true): Promise<T> {
+  private async requestApi<T>(
+    method: string,
+    init?: RequestInit,
+    requireChat = true,
+    timeoutMs = 12000
+  ): Promise<T> {
     if (requireChat) {
       this.ensureConfigured();
     } else {
@@ -120,7 +125,23 @@ export class TelegramBotAdapter implements StorageAdapter {
     let attempt = 0;
 
     while (true) {
-      const response = await this.fetchImpl(this.endpoint(method), init);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let response: Response;
+      try {
+        response = await this.fetchImpl(this.endpoint(method), {
+          ...init,
+          signal: init?.signal ?? controller.signal
+        });
+      } catch (err) {
+        clearTimeout(timer);
+        if (err instanceof Error && err.name === 'AbortError') {
+          throw new Error('连接 Telegram API 超时，请确认当前网络或代理可访问 api.telegram.org');
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
       const data = (await response.json()) as TgApiResponse<T>;
 
       if (response.ok && data.ok && data.result !== undefined) {
@@ -174,6 +195,29 @@ export class TelegramBotAdapter implements StorageAdapter {
     return Array.from(map.values());
   }
 
+  async tryResolveChat(candidateId: string): Promise<DetectedChat | null> {
+    const trimmed = candidateId.trim();
+    if (!trimmed) return null;
+    try {
+      const chat = await this.requestApi<TgChat>(
+        `getChat?chat_id=${encodeURIComponent(trimmed)}`,
+        undefined,
+        false,
+        8000
+      );
+      return {
+        id: String(chat.id),
+        title:
+          chat.title ||
+          (chat.username ? `@${chat.username}` : chat.first_name || `Chat ${chat.id}`),
+        type: chat.type,
+        username: chat.username ? `@${chat.username}` : undefined
+      };
+    } catch {
+      return null;
+    }
+  }
+
   async testConnection(): Promise<ConnectionInfo> {
     this.ensureConfigured();
     const me = await this.requestApi<TgUser>('getMe');
@@ -221,10 +265,15 @@ export class TelegramBotAdapter implements StorageAdapter {
         form.append('caption', `${filename} [${index + 1}/${totalChunks}]`);
       }
 
-      const msg = await this.requestApi<TgMessage>('sendDocument', {
-        method: 'POST',
-        body: form
-      });
+      const msg = await this.requestApi<TgMessage>(
+        'sendDocument',
+        {
+          method: 'POST',
+          body: form
+        },
+        true,
+        60000
+      );
 
       if (!msg.document?.file_id) {
         throw new Error(`Telegram 未返回分片 ${index + 1} 的 file_id`);
