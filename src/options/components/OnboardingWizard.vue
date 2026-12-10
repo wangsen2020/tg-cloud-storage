@@ -63,6 +63,31 @@ async function copySuggestedUsername() {
 const detectingChats = ref(false);
 const detectedChats = ref<DetectedChat[]>([]);
 const chatDetectError = ref<string | null>(null);
+const copiedBotUser = ref(false);
+
+async function ensureBotProfile() {
+  const token = botToken.value.trim();
+  if (!token || botProfile.value) return;
+  try {
+    const adapter = new TelegramBotAdapter({ botToken: token, chatId: '', chunkSizeMB: 18 });
+    botProfile.value = await adapter.verifyBotToken();
+  } catch {
+    // ignore silent lookup failure until user verifies explicitly
+  }
+}
+
+async function copyBotUsername() {
+  if (!botProfile.value?.username) return;
+  try {
+    await navigator.clipboard.writeText(botProfile.value.username);
+    copiedBotUser.value = true;
+    setTimeout(() => {
+      copiedBotUser.value = false;
+    }, 1800);
+  } catch {
+    copiedBotUser.value = false;
+  }
+}
 
 // Step 4 state: Final connection check
 const testingConn = ref(false);
@@ -227,8 +252,17 @@ async function handleFinalTestAndEnter() {
   }
 }
 
+watch(step, (nextStep) => {
+  if (nextStep === 3) {
+    void ensureBotProfile();
+  }
+});
+
 onMounted(() => {
   void checkTgLogin();
+  if (props.config.botToken) {
+    void ensureBotProfile();
+  }
   if (props.config.botToken && !props.config.chatId) {
     step.value = 3;
   }
@@ -303,6 +337,21 @@ onMounted(() => {
           </template>
         </div>
 
+        <div v-if="botProfile" class="h-row form-line">
+          <label class="ctl-label field-label" for="ob-my-bot-user">你的机器人</label>
+          <input
+            id="ob-my-bot-user"
+            :value="botProfile.username"
+            readonly
+            type="text"
+            class="ctl-input field-input"
+          />
+          <button type="button" class="ctl-btn" @click="copyBotUsername">
+            {{ copiedBotUser ? '已复制' : '复制 @用户名' }}
+          </button>
+          <span class="ctl-label hint-warn">加管理员时请搜此 @用户名（勿搜频道名）</span>
+        </div>
+
         <div class="h-row action-row">
           <button
             type="button"
@@ -364,6 +413,21 @@ onMounted(() => {
             {{ copiedUsername ? '已复制' : '复制用户名' }}
           </button>
           <button type="button" class="ctl-btn" @click="regenerateUsername">换一个</button>
+        </div>
+
+        <div v-if="botProfile" class="h-row form-line">
+          <label class="ctl-label field-label" for="ob-my-bot-user">你的机器人</label>
+          <input
+            id="ob-my-bot-user"
+            :value="botProfile.username"
+            readonly
+            type="text"
+            class="ctl-input field-input"
+          />
+          <button type="button" class="ctl-btn" @click="copyBotUsername">
+            {{ copiedBotUser ? '已复制' : '复制 @用户名' }}
+          </button>
+          <span class="ctl-label hint-warn">加管理员时请搜此 @用户名（勿搜频道名）</span>
         </div>
 
         <div class="h-row action-row">
@@ -461,10 +525,10 @@ onMounted(() => {
             />
           </div>
           <div class="guide-item">
-            2. 进入频道设置 → <strong>管理员（Administrators）</strong> → 添加你刚创建的机器人（保留发消息权限）。
+            2. 点频道顶部标题打开 <strong>Channel Info</strong> → 点右上角 <strong>铅笔编辑 (✎)</strong> → 下拉点 <strong>Administrators</strong> → 点右下角蓝底人物+按钮搜索机器人并点右上角 <strong>蓝色对勾 (✓)</strong> 保存。
             <GuideScreenshotTip
-              src="./guides/tg-private-channel.svg"
-              title="Step 2: Channel Info -> Administrators -> Add Admin"
+              src="./guides/tg-channel-admin.svg"
+              title="5 Steps: Pencil Edit -> Scroll to Administrators -> Blue Person+ -> Search Bot -> Top-Right Checkmark"
             />
           </div>
           <div class="guide-item">
@@ -483,12 +547,27 @@ onMounted(() => {
             <span class="path-arrow">→</span>
             <span class="path-chip">2. Private（私有频道）</span>
             <span class="path-arrow">→</span>
-            <span class="path-chip">3. Administrators（管理员）</span>
+            <span class="path-chip">3. Header &gt; Pencil (✎) &gt; Administrators</span>
             <span class="path-arrow">→</span>
-            <span class="path-chip">4. Add Admin（添加机器人 · 勾选 Post Messages）</span>
+            <span class="path-chip">4. Blue Person+ &gt; Search Bot &gt; Top-Right ✓</span>
             <span class="path-arrow">→</span>
             <span class="path-chip">5. 频道内发 <code>hi</code></span>
           </div>
+        </div>
+
+        <div v-if="botProfile" class="h-row form-line">
+          <label class="ctl-label field-label" for="ob-my-bot-user">你的机器人</label>
+          <input
+            id="ob-my-bot-user"
+            :value="botProfile.username"
+            readonly
+            type="text"
+            class="ctl-input field-input"
+          />
+          <button type="button" class="ctl-btn" @click="copyBotUsername">
+            {{ copiedBotUser ? '已复制' : '复制 @用户名' }}
+          </button>
+          <span class="ctl-label hint-warn">加管理员时请搜此 @用户名（勿搜频道名）</span>
         </div>
 
         <div class="h-row action-row">

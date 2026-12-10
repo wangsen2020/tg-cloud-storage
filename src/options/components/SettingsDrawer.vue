@@ -87,10 +87,10 @@ async function handleTestConnection() {
             />
           </div>
           <div class="guide-step">
-            2. 新建一个私有频道（Private Channel），将你的 Bot 拉入并设为管理员。
+            2. 新建私有频道（Private Channel），点频道右上角铅笔 ✎ → Administrators → 添加机器人并点右上角 ✓ 保存。
             <GuideScreenshotTip
-              src="./guides/tg-private-channel.svg"
-              title="Create Private Channel & Add Bot as Admin"
+              src="./guides/tg-channel-admin.svg"
+              title="5 Steps: Pencil Edit -> Administrators -> Blue Person+ -> Search Bot -> Checkmark"
             />
           </div>
           <div class="guide-step">3. 填写频道 Chat ID（通常为 <code>-100xxxxxxxxxx</code>）后点击“测试连接”。</div>
