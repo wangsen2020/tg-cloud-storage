@@ -12,6 +12,7 @@ import {
   type TransferTask
 } from '../shared/types';
 import { APP_VERSION } from '../shared/version';
+import { rememberCover } from '../storage/covers';
 import type { TransferBroadcastMessage } from '../shared/messages';
 import { DEFAULT_CONFIG, getConfig, saveConfig, subscribeConfig } from '../storage/config';
 import {
@@ -34,8 +35,8 @@ import {
 import { TelegramBotAdapter } from '../storage/adapters/telegram';
 import ToolbarIconButton from './components/ToolbarIconButton.vue';
 import GridCover from './components/GridCover.vue';
-import { stageUpload, runUpload, resizeCover } from '../storage/uploads';
-import { db, cacheCover } from '../storage/db';
+import { stageUpload, runUpload } from '../storage/uploads';
+import { db } from '../storage/db';
 import FileIcon from '../shared/FileIcon.vue';
 import SettingsDrawer from './components/SettingsDrawer.vue';
 import PreviewModal from './components/PreviewModal.vue';
@@ -374,11 +375,6 @@ async function handleRenameFile(file: CloudFileRecord) {
   await refreshView();
 }
 
-async function rememberCover(file:CloudFileRecord,blob:Blob) {
-  if(!file.id || !['image','video'].includes(file.category) || await db.thumbs.get(file.id)) return;
-  const cover=file.category==='image'?await resizeCover(blob):await (await import('../storage/frame')).videoFrame(blob);
-  await cacheCover(file.id,cover);
-}
 async function handlePreview(file: CloudFileRecord) {
   previewFile.value = file;
   previewBlob.value = null;

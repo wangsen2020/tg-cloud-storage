@@ -1,4 +1,6 @@
-# TG Cloud Drive (TG 聚合云盘)
+# TG Cloud Drive (TG 聚合云盘) · v0.5.1
+
+[Download v0.5.1](https://github.com/wangsen2020/tg-cloud-storage/releases/tag/v0.5.1) · [Privacy policy](./PRIVACY.md)
 
 [English](#english) | [中文](#中文)
 
@@ -9,7 +11,16 @@
 **把 Telegram 变成你的免费无限私人云盘，只需一个浏览器插件。**  
 无需命令行、无需 Docker 自建服务器，装完即可在 Chrome / Edge 中一键嗅探并转存网页上的高清图片、视频与 PDF/文档，配合高颜值网盘管理后台与自动分片传输引擎，零服务器成本实现跨设备存取。
 
-### 核心特性（v0.1.0 MVP）
+### v0.5.0：Telegram 网页视频自动转存
+
+v0.5.1 修复：生成视频封面时自动跳过开头黑场；预览旧视频会替换已有黑色缓存并同步新封面，网格卡片立即更新。已用真实 26.66 MiB 视频验证，本地与云端封面均为 320 × 180、5,904 字节，原视频分片不变。
+
+- 点击视频旁的云上传图标即可保存，Telegram 的 stream / progressive / blob 视频均按 Range 分段读取，不再受原有 24 MiB 单次传递限制。
+- 读取完成后自动写入 IndexedDB 暂存，沿用默认 18 MiB 分片上传和已确认分片的断点恢复；网盘中仍显示为一条视频，预览和下载自动合并。
+- 读取期间需保持原视频页面可用。读取阶段尚未完成时不保证跨刷新恢复；上传阶段的分片进度持久保存。
+- 9222 真实视频验证：27,954,006 字节，自动上传为 18,874,368 + 9,079,638 字节两片；从频道取回并合并后的 SHA-256 与原视频一致。无需手动下载或重新上传。
+
+### 核心特性
 
 - **仿桌面云盘管理台（Options 页面）**：
   - 左侧按「全部文件 / 图片 / 文档 / 视频 / 音频 / 其它 / 回收站」智能分类与实时统计；
@@ -49,7 +60,13 @@ npm run build
 **Turn Telegram into your free, unlimited personal cloud drive right inside your browser.**  
 No CLI, no Docker, no third-party storage server. Sniff and upload web images, videos, and documents with one click, and manage everything in a clean cloud-drive UI powered by automatic file chunking and IndexedDB virtual folders.
 
-### Features (v0.1.0 MVP)
+### v0.5.0: Automatic Telegram Web video saves
+
+v0.5.1 skips black opening frames when generating covers. Previewing an older video also repairs its black cached cover and syncs the replacement; visible grid cards update immediately. Verified with the real 26.66 MiB video: a 320 × 180, 5,904-byte cover locally and in Telegram, with the original video chunks unchanged.
+
+Click the cloud icon beside a Telegram video to save it directly. Stream, progressive and blob sources are read in bounded HTTP ranges, removing the previous 24 MiB message limit. The completed source is staged in IndexedDB and uploaded through the existing resumable 18 MiB chunk pipeline. The drive presents one video and merges its chunks for playback/download. Keep the original page available during reading; recovery across page refresh is supported after staging, during upload. A real 27,954,006-byte video was saved on Chrome CDP 9222 and verified byte for byte against the reassembled channel copy.
+
+### Features
 
 - **Full-Featured Cloud Drive UI (Options Page)**: Category sidebar (All, Images, Documents, Videos, Audio, Other, Trash), folder breadcrumbs, list/grid view, pagination, drag-and-drop upload, direct URL upload, online merged preview, and JSON/Telegram index backup.
 - **Web Media & Document Sniffer (Popup + Context Menu)**: Detects images, videos, and document/archive links across DOM and network responses (`webRequest`) for one-click or batch upload.
