@@ -10,6 +10,7 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       input: {
+        frame: resolve(__dirname,"frame.html"),
         options: resolve(__dirname, 'options.html'),
         popup: resolve(__dirname, 'popup.html'),
         guide: resolve(__dirname, 'guide.html'),

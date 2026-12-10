@@ -6,6 +6,7 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
+  (e:'pause'|'resume',id:string):void;
   (e: 'dismiss', id: string): void;
 }>();
 </script>
@@ -17,7 +18,8 @@ const emit = defineEmits<{
         <span class="toast-name" :title="task.name">
           {{ task.kind === 'upload' ? '上传' : '下载' }} · {{ task.name }}
         </span>
-        <button type="button" class="ctl-btn toast-close" @click="emit('dismiss', task.id)">
+        <button v-if="task.kind==='upload' && task.status!=='done'" type="button" class="ctl-btn" :title="task.status==='error'?'继续上传':'当前分片完成后暂停'" :aria-label="task.status==='error'?'继续上传':'暂停上传'" @click="emit(task.status==='error'?'resume':'pause',task.id)">{{task.status==='error'?'▶':'Ⅱ'}}</button>
+        <button type="button" class="ctl-btn toast-close"  @click="emit('dismiss', task.id)">
           ×
         </button>
       </div>

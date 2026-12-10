@@ -9,6 +9,18 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe('TelegramBotAdapter', () => {
+  it('reports a channel refusal separately from an already missing message', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      jsonResponse({ ok: false, error_code: 400, description: "Bad Request: message can't be deleted" }, 400)
+    );
+    const adapter = new TelegramBotAdapter(
+      { botToken: '123:ABC', chatId: '-100123', chunkSizeMB: 18 },
+      { fetchImpl: fetchMock }
+    );
+    await expect(adapter.deleteChunks([{ index: 0, fileId: 'part', messageId: 12, size: 1 }]))
+      .rejects.toThrow('Telegram 拒绝删除频道消息');
+  });
+
   it('tests connection using getMe and getChat', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

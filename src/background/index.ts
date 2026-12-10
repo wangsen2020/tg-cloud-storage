@@ -1,3 +1,6 @@
+import { isTelegramVideoStream, readTelegramMedia, telegramMediaLimit } from '../shared/telegram-page-media';
+import { connectDrive } from './drive';
+import { runUpload, stageUpload } from '../storage/uploads';
 import {
   extractFilenameFromUrl,
   inferCategory,
@@ -15,7 +18,6 @@ import type {
   UploadResourcePayload
 } from '../shared/messages';
 import { getConfig } from '../storage/config';
-import { addFileRecord } from '../storage/db';
 import { TelegramBotAdapter } from '../storage/adapters/telegram';
 
 const MAX_CAPTURED_PER_TAB = 200;
@@ -142,7 +144,7 @@ function showNotification(title: string, message: string): void {
   }
 }
 
-async function uploadUrlToTelegram(payload: UploadResourcePayload): Promise<CloudFileRecord> {
+async function uploadUrlToTelegram(payload: UploadResourcePayload, sender?: chrome.runtime.MessageSender): Promise<CloudFileRecord> {
   const config = await getConfig();
   if (!config.botToken || !config.chatId) {
     throw new Error('尚未配置 Telegram Bot Token 或 Chat ID，请先在设置中完成配置');
@@ -162,50 +164,59 @@ async function uploadUrlToTelegram(payload: UploadResourcePayload): Promise<Clou
   });
 
   try {
-    const response = await fetch(payload.url);
-    if (!response.ok) {
-      throw new Error(`拉取资源失败 (${response.status})`);
-    }
-    const blob = await response.blob();
-    const contentType =
-      response.headers.get('content-type')?.split(';')[0].trim() ||
-      blob.type ||
-      payload.mimeType ||
-      'application/octet-stream';
-    const disposition = response.headers.get('content-disposition');
-    const filename =
-      payload.filename || extractFilenameFromUrl(payload.url, disposition, contentType);
-
-    const adapter = new TelegramBotAdapter(config);
-    const chunks = await adapter.uploadBlob(blob, filename, contentType, (percent, detail) => {
-      broadcastTask({
-        id: taskId,
-        kind: 'upload',
-        name: filename,
-        progress: percent,
-        status: 'running',
-        detail,
-        updatedAt: Date.now()
+    let blob: Blob;
+    let disposition: string | null = null;
+    const senderOrigin = sender?.url && new URL(sender.url).origin;
+    let encoded = payload.inlineMedia;
+    let mediaType = payload.mimeType || '';
+    if (payload.telegramStream) {
+      if (senderOrigin !== 'https://web.telegram.org' || sender?.tab?.id === undefined ||
+          !isTelegramVideoStream(new URL(payload.url))) throw new Error('Telegram 播放地址无效');
+      const [execution] = await chrome.scripting.executeScript({
+        target: { tabId: sender.tab.id, frameIds: [sender.frameId ?? 0] },
+        world: 'MAIN',
+        func: readTelegramMedia,
+        args: [payload.url, true, telegramMediaLimit, true]
       });
-    });
+      const media = execution?.result;
+      if (!media) throw new Error('无法读取 Telegram 页面，请刷新后重试');
+      if (!media.ok) throw new Error(media.error);
+      encoded = media.data;
+      mediaType = media.mimeType;
+    }
+    if (encoded) {
+      const source = new URL(payload.url);
+      const validSource = payload.telegramStream ? isTelegramVideoStream(source) :
+        source.protocol === 'blob:' && source.origin === 'https://web.telegram.org';
+      if (senderOrigin !== 'https://web.telegram.org' || !validSource ||
+          !/^(video\/(mp4|webm|quicktime)|image\/(jpeg|png|webp|gif))$/.test(mediaType) ||
+          encoded.length > Math.ceil(telegramMediaLimit / 3) * 4) {
+        throw new Error('Telegram 媒体来源或格式无效');
+      }
+      const decoded = atob(encoded);
+      if (decoded.length > telegramMediaLimit) throw new Error('媒体文件过大');
+      const bytes = new Uint8Array(decoded.length);
+      for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
+      blob = new Blob([bytes], { type: mediaType });
+    } else {
+      const response = await fetch(payload.url);
+      if (!response.ok) throw new Error(`拉取资源失败 (${response.status})`);
+      if (payload.expectedDocument && /^(text\/html|application\/xhtml\+xml)\b/i.test(response.headers.get('content-type') || '')) {
+        throw new Error('链接打开的是网页，请使用可直接下载的文档链接');
+      }
+      disposition = response.headers.get('content-disposition');
+      blob = await response.blob();
+    }
+    const contentType = blob.type.split(';')[0].trim() || payload.mimeType || 'application/octet-stream';
+    const ext = contentType.split('/')[1];
+    const filename = payload.filename || (encoded
+      ? `telegram-${contentType.startsWith('video/') ? 'video' : 'photo'}-${new Date().toISOString().replace(/[:.]/g, '-')}.${ext === 'jpeg' ? 'jpg' : ext === 'quicktime' ? 'mov' : ext}`
+      : extractFilenameFromUrl(payload.url, disposition, contentType));
 
-    const now = Date.now();
-    const saved = await addFileRecord({
-      folderId: payload.folderId ?? config.defaultFolderId ?? 0,
-      name: filename,
-      mimeType: contentType,
-      size: blob.size,
-      category: inferCategory(filename, contentType),
-      status: 'active',
-      provider: 'telegram',
-      chunks,
-      sourceUrl: payload.url,
-      pageTitle: payload.pageTitle,
-      createdAt: now,
-      updatedAt: now,
-      deletedAt: 0
-    });
-
+    await stageUpload({id:taskId,name:filename,mime:contentType,folderId:payload.folderId ?? config.defaultFolderId,
+      sourceUrl:encoded ? sender?.url : payload.url,pageTitle:payload.pageTitle},blob);
+    const saved=await runUpload(taskId,(progress,detail)=>broadcastTask({id:taskId,kind:'upload',name:filename,progress,detail,status:'running',updatedAt:Date.now()}));
+    const chunks=saved.chunks;
     broadcastTask({
       id: taskId,
       kind: 'upload',
@@ -492,6 +503,7 @@ async function runAutoSetupInTelegramTab(
 }
 
 if (typeof chrome !== 'undefined' && chrome.runtime) {
+  connectDrive(broadcastTask);
   chrome.runtime.onInstalled.addListener((details) => {
     setupContextMenus();
     if (details.reason === 'install') {
@@ -582,7 +594,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
     }
 
     if (message?.type === 'UPLOAD_URL_TO_TG') {
-      uploadUrlToTelegram(message.payload)
+      uploadUrlToTelegram(message.payload, _sender)
         .then((record) => sendResponse({ ok: true, data: record }))
         .catch((err) =>
           sendResponse({
