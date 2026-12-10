@@ -1,0 +1,371 @@
+import {
+  extractFilenameFromUrl,
+  inferCategory,
+  type CloudFileRecord,
+  type SniffedResource,
+  type TransferTask
+} from '../shared/types';
+import type {
+  RuntimeRequest,
+  RuntimeResponse,
+  SniffResourcesResult,
+  UploadResourcePayload
+} from '../shared/messages';
+import { getConfig } from '../storage/config';
+import { addFileRecord } from '../storage/db';
+import { TelegramBotAdapter } from '../storage/adapters/telegram';
+
+const MAX_CAPTURED_PER_TAB = 200;
+const networkCache = new Map<number, Map<string, SniffedResource>>();
+
+function getHeaderValue(
+  headers: chrome.webRequest.HttpHeader[] | undefined,
+  name: string
+): string | null {
+  if (!headers) return null;
+  const target = name.toLowerCase();
+  const found = headers.find((h) => h.name.toLowerCase() === target);
+  return found?.value ?? null;
+}
+
+function isTrackableContentType(contentType: string | null): boolean {
+  if (!contentType) return false;
+  const mime = contentType.split(';')[0].trim().toLowerCase();
+  if (mime.startsWith('image/') || mime.startsWith('video/') || mime.startsWith('audio/')) {
+    return true;
+  }
+  return (
+    mime === 'application/pdf' ||
+    mime === 'application/zip' ||
+    mime === 'application/x-rar-compressed' ||
+    mime === 'application/epub+zip' ||
+    mime === 'application/msword' ||
+    mime.startsWith('application/vnd.openxmlformats-officedocument.') ||
+    mime === 'application/vnd.ms-excel' ||
+    mime === 'application/vnd.ms-powerpoint'
+  );
+}
+
+function makeResourceId(url: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < url.length; i += 1) {
+    h ^= url.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `net_${(h >>> 0).toString(36)}`;
+}
+
+function recordNetworkResource(details: chrome.webRequest.WebResponseHeadersDetails): void {
+  if (details.tabId < 0) return;
+  if (!details.url.startsWith('http://') && !details.url.startsWith('https://')) return;
+  if (details.statusCode < 200 || details.statusCode >= 400) return;
+
+  const contentType = getHeaderValue(details.responseHeaders, 'content-type');
+  if (!isTrackableContentType(contentType)) return;
+
+  const contentLengthRaw = getHeaderValue(details.responseHeaders, 'content-length');
+  const size = contentLengthRaw ? Number(contentLengthRaw) : undefined;
+  if (size !== undefined && size > 0 && size < 1024 && contentType?.startsWith('image/')) {
+    // skip tiny 1KB tracking beacons
+    return;
+  }
+
+  const disposition = getHeaderValue(details.responseHeaders, 'content-disposition');
+  const mimeType = contentType!.split(';')[0].trim().toLowerCase();
+  const filename = extractFilenameFromUrl(details.url, disposition, mimeType);
+  const category = inferCategory(filename, mimeType);
+
+  let tabMap = networkCache.get(details.tabId);
+  if (!tabMap) {
+    tabMap = new Map();
+    networkCache.set(details.tabId, tabMap);
+  }
+  if (tabMap.size >= MAX_CAPTURED_PER_TAB) {
+    const oldestKey = tabMap.keys().next().value;
+    if (oldestKey) tabMap.delete(oldestKey);
+  }
+
+  tabMap.set(details.url, {
+    id: makeResourceId(details.url),
+    url: details.url,
+    filename,
+    category,
+    mimeType,
+    size: Number.isFinite(size) ? size : undefined,
+    source: 'network'
+  });
+}
+
+function setupContextMenus(): void {
+  if (!chrome.contextMenus) return;
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: 'tg-save-image',
+      title: '保存图片到 TG 云盘',
+      contexts: ['image']
+    });
+    chrome.contextMenus.create({
+      id: 'tg-save-video',
+      title: '保存视频到 TG 云盘',
+      contexts: ['video']
+    });
+    chrome.contextMenus.create({
+      id: 'tg-save-link',
+      title: '保存文档/链接到 TG 云盘',
+      contexts: ['link']
+    });
+  });
+}
+
+function broadcastTask(task: TransferTask): void {
+  try {
+    chrome.runtime.sendMessage({ type: 'TRANSFER_TASK_UPDATE', task }).catch(() => {});
+  } catch {
+    // ignore when no UI page is open
+  }
+}
+
+function showNotification(title: string, message: string): void {
+  if (!chrome.notifications) return;
+  try {
+    chrome.notifications.create({
+      type: 'basic',
+      iconUrl: 'icons/icon128.png',
+      title,
+      message
+    });
+  } catch {
+    // ignore notification errors
+  }
+}
+
+async function uploadUrlToTelegram(payload: UploadResourcePayload): Promise<CloudFileRecord> {
+  const config = await getConfig();
+  if (!config.botToken || !config.chatId) {
+    throw new Error('尚未配置 Telegram Bot Token 或 Chat ID，请先在设置中完成配置');
+  }
+
+  const taskId = `up_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const initialName = payload.filename || extractFilenameFromUrl(payload.url, null, payload.mimeType);
+
+  broadcastTask({
+    id: taskId,
+    kind: 'upload',
+    name: initialName,
+    progress: 5,
+    status: 'running',
+    detail: '正在拉取网页资源',
+    updatedAt: Date.now()
+  });
+
+  try {
+    const response = await fetch(payload.url);
+    if (!response.ok) {
+      throw new Error(`拉取资源失败 (${response.status})`);
+    }
+    const blob = await response.blob();
+    const contentType =
+      response.headers.get('content-type')?.split(';')[0].trim() ||
+      blob.type ||
+      payload.mimeType ||
+      'application/octet-stream';
+    const disposition = response.headers.get('content-disposition');
+    const filename =
+      payload.filename || extractFilenameFromUrl(payload.url, disposition, contentType);
+
+    const adapter = new TelegramBotAdapter(config);
+    const chunks = await adapter.uploadBlob(blob, filename, contentType, (percent, detail) => {
+      broadcastTask({
+        id: taskId,
+        kind: 'upload',
+        name: filename,
+        progress: percent,
+        status: 'running',
+        detail,
+        updatedAt: Date.now()
+      });
+    });
+
+    const now = Date.now();
+    const saved = await addFileRecord({
+      folderId: payload.folderId ?? config.defaultFolderId ?? 0,
+      name: filename,
+      mimeType: contentType,
+      size: blob.size,
+      category: inferCategory(filename, contentType),
+      status: 'active',
+      provider: 'telegram',
+      chunks,
+      sourceUrl: payload.url,
+      pageTitle: payload.pageTitle,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: 0
+    });
+
+    broadcastTask({
+      id: taskId,
+      kind: 'upload',
+      name: filename,
+      progress: 100,
+      status: 'done',
+      detail: `已分 ${chunks.length} 片上传至 Telegram`,
+      updatedAt: Date.now()
+    });
+    showNotification('TG 云盘上传成功', `${filename} 已存入 Telegram 私有频道`);
+    return saved;
+  } catch (err) {
+    const errorMsg = err instanceof Error ? err.message : '上传失败';
+    broadcastTask({
+      id: taskId,
+      kind: 'upload',
+      name: initialName,
+      progress: 0,
+      status: 'error',
+      error: errorMsg,
+      updatedAt: Date.now()
+    });
+    showNotification('TG 云盘上传失败', `${initialName}: ${errorMsg}`);
+    throw err;
+  }
+}
+
+async function getMergedSniffedResources(tabId: number): Promise<SniffResourcesResult> {
+  const merged = new Map<string, SniffedResource>();
+  let domWarning: string | undefined;
+
+  try {
+    const domRes = (await chrome.tabs.sendMessage(tabId, {
+      type: 'SNIFF_PAGE_RESOURCES'
+    })) as RuntimeResponse<SniffedResource[]> | undefined;
+    if (domRes?.ok && Array.isArray(domRes.data)) {
+      for (const item of domRes.data) {
+        merged.set(item.url, item);
+      }
+    } else if (domRes && !domRes.ok) {
+      domWarning = domRes.error;
+    }
+  } catch {
+    domWarning = '当前页面不支持 DOM 脚本注入（如系统页或未刷新），仅展示网络捕获媒体';
+  }
+
+  const netMap = networkCache.get(tabId);
+  if (netMap) {
+    for (const [url, item] of netMap.entries()) {
+      const existing = merged.get(url);
+      if (existing) {
+        if (!existing.size && item.size) existing.size = item.size;
+        if (existing.mimeType.endsWith('/*') && item.mimeType) existing.mimeType = item.mimeType;
+      } else {
+        merged.set(url, item);
+      }
+    }
+  }
+
+  return {
+    resources: Array.from(merged.values()),
+    domWarning
+  };
+}
+
+if (typeof chrome !== 'undefined' && chrome.runtime) {
+  chrome.runtime.onInstalled.addListener(() => {
+    setupContextMenus();
+  });
+  setupContextMenus();
+
+  chrome.webRequest?.onHeadersReceived.addListener(
+    recordNetworkResource,
+    { urls: ['<all_urls>'] },
+    ['responseHeaders']
+  );
+
+  chrome.tabs?.onRemoved.addListener((tabId) => {
+    networkCache.delete(tabId);
+  });
+
+  chrome.tabs?.onUpdated.addListener((tabId, changeInfo) => {
+    if (changeInfo.status === 'loading' && changeInfo.url) {
+      networkCache.delete(tabId);
+    }
+  });
+
+  chrome.contextMenus?.onClicked.addListener((info, tab) => {
+    const targetUrl =
+      info.menuItemId === 'tg-save-link' ? info.linkUrl || info.srcUrl : info.srcUrl || info.linkUrl;
+    if (!targetUrl) return;
+    void uploadUrlToTelegram({
+      url: targetUrl,
+      pageTitle: tab?.title
+    }).catch(() => {});
+  });
+
+  chrome.runtime.onMessage.addListener((message: RuntimeRequest, _sender, sendResponse) => {
+    if (message?.type === 'GET_TAB_SNIFFED_RESOURCES') {
+      getMergedSniffedResources(message.tabId)
+        .then((data) => sendResponse({ ok: true, data }))
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            error: err instanceof Error ? err.message : '嗅探失败'
+          })
+        );
+      return true;
+    }
+
+    if (message?.type === 'UPLOAD_URL_TO_TG') {
+      uploadUrlToTelegram(message.payload)
+        .then((record) => sendResponse({ ok: true, data: record }))
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            error: err instanceof Error ? err.message : '上传失败'
+          })
+        );
+      return true;
+    }
+
+    if (message?.type === 'BATCH_UPLOAD_URLS_TO_TG') {
+      (async () => {
+        const { items, folderId } = message.payload;
+        const results: Array<{ url: string; ok: boolean; error?: string }> = [];
+        const concurrency = 2;
+        let cursor = 0;
+
+        const worker = async () => {
+          while (cursor < items.length) {
+            const idx = cursor;
+            cursor += 1;
+            const item = items[idx];
+            try {
+              await uploadUrlToTelegram({
+                ...item,
+                folderId: folderId ?? item.folderId
+              });
+              results.push({ url: item.url, ok: true });
+            } catch (err) {
+              results.push({
+                url: item.url,
+                ok: false,
+                error: err instanceof Error ? err.message : '上传失败'
+              });
+            }
+          }
+        };
+
+        await Promise.all(
+          Array.from({ length: Math.min(concurrency, items.length) }, () => worker())
+        );
+        sendResponse({ ok: true, data: results });
+      })().catch((err) =>
+        sendResponse({
+          ok: false,
+          error: err instanceof Error ? err.message : '批量上传失败'
+        })
+      );
+      return true;
+    }
+
+    return false;
+  });
+}

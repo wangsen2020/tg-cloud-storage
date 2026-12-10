@@ -1,0 +1,271 @@
+import type { ChunkRef, TgConfig } from '../../shared/types';
+import type { ConnectionInfo, StorageAdapter } from './types';
+
+interface TgApiResponse<T> {
+  ok: boolean;
+  result?: T;
+  error_code?: number;
+  description?: string;
+  parameters?: {
+    retry_after?: number;
+  };
+}
+
+interface TgUser {
+  id: number;
+  username?: string;
+  first_name?: string;
+}
+
+interface TgChat {
+  id: number;
+  title?: string;
+  username?: string;
+  first_name?: string;
+  type: string;
+}
+
+interface TgMessage {
+  message_id: number;
+  document?: {
+    file_id: string;
+    file_size?: number;
+    file_name?: string;
+  };
+}
+
+interface TgFileInfo {
+  file_id: string;
+  file_path?: string;
+  file_size?: number;
+}
+
+const DEFAULT_API_BASE = 'https://api.telegram.org';
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export class TelegramBotAdapter implements StorageAdapter {
+  readonly id = 'telegram' as const;
+  readonly label = 'Telegram Bot Cloud';
+
+  private readonly botToken: string;
+  private readonly chatId: string;
+  private readonly chunkSizeBytes: number;
+  private readonly apiBase: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly maxRetries: number;
+
+  constructor(
+    config: Pick<TgConfig, 'botToken' | 'chatId' | 'chunkSizeMB'>,
+    options?: {
+      apiBase?: string;
+      fetchImpl?: typeof fetch;
+      maxRetries?: number;
+    }
+  ) {
+    this.botToken = config.botToken.trim();
+    this.chatId = config.chatId.trim();
+    const mb = Math.min(19, Math.max(5, Number(config.chunkSizeMB || 18)));
+    this.chunkSizeBytes = mb * 1024 * 1024;
+    this.apiBase = (options?.apiBase || DEFAULT_API_BASE).replace(/\/+$/, '');
+    this.fetchImpl = options?.fetchImpl || fetch;
+    this.maxRetries = options?.maxRetries ?? 3;
+  }
+
+  private ensureConfigured(): void {
+    if (!this.botToken || !this.chatId) {
+      throw new Error('请先在设置中配置 Telegram Bot Token 与频道 Chat ID');
+    }
+  }
+
+  private endpoint(method: string): string {
+    return `${this.apiBase}/bot${this.botToken}/${method}`;
+  }
+
+  private async requestApi<T>(method: string, init?: RequestInit): Promise<T> {
+    this.ensureConfigured();
+    let attempt = 0;
+
+    while (true) {
+      const response = await this.fetchImpl(this.endpoint(method), init);
+      const data = (await response.json()) as TgApiResponse<T>;
+
+      if (response.ok && data.ok && data.result !== undefined) {
+        return data.result;
+      }
+
+      const isRateLimited = response.status === 429 || data.error_code === 429;
+      if (isRateLimited && attempt < this.maxRetries) {
+        const retrySec = Math.min(30, Math.max(1, data.parameters?.retry_after ?? 2));
+        attempt += 1;
+        await sleep(retrySec * 1000);
+        continue;
+      }
+
+      throw new Error(
+        data.description || `Telegram API 请求失败 (${response.status} ${method})`
+      );
+    }
+  }
+
+  async testConnection(): Promise<ConnectionInfo> {
+    this.ensureConfigured();
+    const me = await this.requestApi<TgUser>('getMe');
+    const chatQuery = encodeURIComponent(this.chatId);
+    const chat = await this.requestApi<TgChat>(`getChat?chat_id=${chatQuery}`);
+    return {
+      ok: true,
+      botUsername: me.username ? `@${me.username}` : me.first_name || String(me.id),
+      chatTitle: chat.title || (chat.username ? `@${chat.username}` : chat.first_name || String(chat.id))
+    };
+  }
+
+  async uploadBlob(
+    blob: Blob,
+    filename: string,
+    _mimeType: string,
+    onProgress?: (percent: number, detail?: string) => void
+  ): Promise<ChunkRef[]> {
+    this.ensureConfigured();
+    const totalSize = blob.size;
+    const totalChunks = Math.max(1, Math.ceil(totalSize / this.chunkSizeBytes));
+    const chunks: ChunkRef[] = [];
+
+    for (let index = 0; index < totalChunks; index += 1) {
+      const start = index * this.chunkSizeBytes;
+      const end = Math.min(totalSize, start + this.chunkSizeBytes);
+      const sliceBlob = totalChunks === 1 ? blob : blob.slice(start, end);
+      const partName =
+        totalChunks === 1
+          ? filename
+          : `${filename}.part${String(index + 1).padStart(3, '0')}`;
+
+      onProgress?.(
+        Math.round((index / totalChunks) * 100),
+        `分片 ${index + 1}/${totalChunks}`
+      );
+
+      const form = new FormData();
+      form.append('chat_id', this.chatId);
+      form.append('disable_notification', 'true');
+      // Always upload as octet-stream File so Telegram preserves original file without photo/video re-compression
+      const filePart = new File([sliceBlob], partName, { type: 'application/octet-stream' });
+      form.append('document', filePart);
+      if (totalChunks > 1) {
+        form.append('caption', `${filename} [${index + 1}/${totalChunks}]`);
+      }
+
+      const msg = await this.requestApi<TgMessage>('sendDocument', {
+        method: 'POST',
+        body: form
+      });
+
+      if (!msg.document?.file_id) {
+        throw new Error(`Telegram 未返回分片 ${index + 1} 的 file_id`);
+      }
+
+      chunks.push({
+        index,
+        fileId: msg.document.file_id,
+        messageId: msg.message_id,
+        size: sliceBlob.size
+      });
+
+      onProgress?.(
+        Math.round(((index + 1) / totalChunks) * 100),
+        `分片 ${index + 1}/${totalChunks}`
+      );
+    }
+
+    return chunks;
+  }
+
+  async downloadChunks(
+    chunks: ChunkRef[],
+    mimeType: string,
+    onProgress?: (percent: number, detail?: string) => void
+  ): Promise<Blob> {
+    this.ensureConfigured();
+    if (!chunks.length) {
+      throw new Error('文件没有可用的分片引用');
+    }
+
+    const ordered = [...chunks].sort((a, b) => a.index - b.index);
+    const parts: ArrayBuffer[] = [];
+
+    for (let i = 0; i < ordered.length; i += 1) {
+      const chunk = ordered[i];
+      onProgress?.(
+        Math.round((i / ordered.length) * 100),
+        `拉取分片 ${i + 1}/${ordered.length}`
+      );
+
+      const fileInfo = await this.requestApi<TgFileInfo>(
+        `getFile?file_id=${encodeURIComponent(chunk.fileId)}`
+      );
+      if (!fileInfo.file_path) {
+        throw new Error(`分片 ${i + 1} 缺少 file_path`);
+      }
+
+      const fileUrl = `${this.apiBase}/file/bot${this.botToken}/${fileInfo.file_path}`;
+      const res = await this.fetchImpl(fileUrl);
+      if (!res.ok) {
+        throw new Error(`下载分片 ${i + 1} 失败 (${res.status})`);
+      }
+      parts.push(await res.arrayBuffer());
+
+      onProgress?.(
+        Math.round(((i + 1) / ordered.length) * 100),
+        `拉取分片 ${i + 1}/${ordered.length}`
+      );
+    }
+
+    return new Blob(parts, { type: mimeType || 'application/octet-stream' });
+  }
+
+  async deleteChunks(chunks: ChunkRef[]): Promise<void> {
+    this.ensureConfigured();
+    for (const chunk of chunks) {
+      try {
+        await this.requestApi<boolean>('deleteMessage', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: this.chatId,
+            message_id: chunk.messageId
+          })
+        });
+      } catch (err) {
+        const message = err instanceof Error ? err.message.toLowerCase() : '';
+        if (
+          message.includes('message to delete not found') ||
+          message.includes("message can't be deleted")
+        ) {
+          continue;
+        }
+        throw err;
+      }
+    }
+  }
+
+  async syncIndexToTelegram(snapshotJson: string): Promise<{ fileId: string; messageId: number }> {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const blob = new Blob([snapshotJson], { type: 'application/json' });
+    const refs = await this.uploadBlob(
+      blob,
+      `tg-cloud-index-${stamp}.json`,
+      'application/json'
+    );
+    return { fileId: refs[0].fileId, messageId: refs[0].messageId };
+  }
+
+  async restoreIndexFromTelegram(fileId: string): Promise<string> {
+    const blob = await this.downloadChunks(
+      [{ index: 0, fileId, messageId: 0, size: 0 }],
+      'application/json'
+    );
+    return blob.text();
+  }
+}
