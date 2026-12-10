@@ -5,7 +5,13 @@ import {
   type FileCategory,
   type SniffedResource
 } from '../shared/types';
-import { runTelegramWebAutoSetup, type AutoSetupPayload } from './tg-web-automator';
+import {
+  openBotFatherChat,
+  runTelegramWebAutoSetup,
+  type AutoSetupPayload
+} from './tg-web-automator';
+
+export { openBotFatherChat };
 
 const DOC_URL_EXTS = new Set([
   'pdf',
@@ -235,35 +241,41 @@ export function detectTelegramWebLogin(win: Window): { loggedIn: boolean; url: s
   }
 }
 
+const LISTENER_KEY = '__TG_CLOUD_LISTENER_RUNTIME_ID__';
+
 if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message?.type === 'SNIFF_PAGE_RESOURCES') {
-      try {
-        const resources = collectPageResources(document, window);
-        sendResponse({ ok: true, data: resources });
-      } catch (err) {
-        sendResponse({
-          ok: false,
-          error: err instanceof Error ? err.message : '页面资源扫描失败'
-        });
-      }
-      return true;
-    }
-    if (message?.type === 'CHECK_TG_WEB_STATUS') {
-      sendResponse({ ok: true, data: detectTelegramWebLogin(window) });
-      return true;
-    }
-    if (message?.type === 'RUN_TG_WEB_AUTO_SETUP') {
-      runTelegramWebAutoSetup(message.payload as AutoSetupPayload)
-        .then((data) => sendResponse({ ok: true, data }))
-        .catch((err) =>
+  const winRecord = window as unknown as Record<string, unknown>;
+  if (winRecord[LISTENER_KEY] !== chrome.runtime.id) {
+    winRecord[LISTENER_KEY] = chrome.runtime.id;
+    chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (message?.type === 'SNIFF_PAGE_RESOURCES') {
+        try {
+          const resources = collectPageResources(document, window);
+          sendResponse({ ok: true, data: resources });
+        } catch (err) {
           sendResponse({
             ok: false,
-            error: err instanceof Error ? err.message : 'Telegram Web 自动配置失败'
-          })
-        );
-      return true;
-    }
-    return false;
-  });
+            error: err instanceof Error ? err.message : '页面资源扫描失败'
+          });
+        }
+        return true;
+      }
+      if (message?.type === 'CHECK_TG_WEB_STATUS') {
+        sendResponse({ ok: true, data: detectTelegramWebLogin(window) });
+        return true;
+      }
+      if (message?.type === 'RUN_TG_WEB_AUTO_SETUP') {
+        runTelegramWebAutoSetup(message.payload as AutoSetupPayload)
+          .then((data) => sendResponse({ ok: true, data }))
+          .catch((err) =>
+            sendResponse({
+              ok: false,
+              error: err instanceof Error ? err.message : 'Telegram Web 自动配置失败'
+            })
+          );
+        return true;
+      }
+      return false;
+    });
+  }
 }

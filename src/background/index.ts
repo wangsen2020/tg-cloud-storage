@@ -233,14 +233,41 @@ async function uploadUrlToTelegram(payload: UploadResourcePayload): Promise<Clou
   }
 }
 
+function isReceivingEndMissing(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return (
+    msg.includes('Receiving end does not exist') ||
+    msg.includes('Could not establish connection')
+  );
+}
+
+async function sendMessageWithInject<T>(
+  tabId: number,
+  message: unknown
+): Promise<RuntimeResponse<T> | undefined> {
+  try {
+    return (await chrome.tabs.sendMessage(tabId, message)) as RuntimeResponse<T> | undefined;
+  } catch (err) {
+    if (!isReceivingEndMissing(err) || !chrome.scripting?.executeScript) {
+      throw err;
+    }
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ['content.js']
+    });
+    await new Promise((r) => setTimeout(r, 150));
+    return (await chrome.tabs.sendMessage(tabId, message)) as RuntimeResponse<T> | undefined;
+  }
+}
+
 async function getMergedSniffedResources(tabId: number): Promise<SniffResourcesResult> {
   const merged = new Map<string, SniffedResource>();
   let domWarning: string | undefined;
 
   try {
-    const domRes = (await chrome.tabs.sendMessage(tabId, {
+    const domRes = await sendMessageWithInject<SniffedResource[]>(tabId, {
       type: 'SNIFF_PAGE_RESOURCES'
-    })) as RuntimeResponse<SniffedResource[]> | undefined;
+    });
     if (domRes?.ok && Array.isArray(domRes.data)) {
       for (const item of domRes.data) {
         merged.set(item.url, item);
@@ -271,27 +298,67 @@ async function getMergedSniffedResources(tabId: number): Promise<SniffResourcesR
   };
 }
 
+function sortTelegramCandidateTabs(tabs: chrome.tabs.Tab[]): chrome.tabs.Tab[] {
+  const score = (tab: chrome.tabs.Tab): number => {
+    let s = 0;
+    const url = tab.url || '';
+    if (url.includes('web.telegram.org/k')) s += 4;
+    if (tab.active) s += 2;
+    if (!tab.discarded) s += 1;
+    if (url.includes('#')) s += 1;
+    return s;
+  };
+  return [...tabs].sort((a, b) => score(b) - score(a));
+}
+
 async function checkTelegramWebLoginStatus(): Promise<TgWebLoginStatus> {
-  const tabs = await chrome.tabs.query({ url: 'https://web.telegram.org/*' });
-  if (!tabs.length || !tabs[0].id) {
+  const allTabs = await chrome.tabs.query({ url: 'https://web.telegram.org/*' });
+  if (!allTabs.length) {
     return { state: 'no_tab' };
   }
-  const tab = tabs[0];
-  try {
-    const res = (await chrome.tabs.sendMessage(tab.id!, {
-      type: 'CHECK_TG_WEB_STATUS'
-    })) as RuntimeResponse<{ loggedIn: boolean; url: string }> | undefined;
-    if (res?.ok && res.data) {
-      return {
-        state: res.data.loggedIn ? 'logged_in' : 'not_logged_in',
-        tabId: tab.id,
-        url: res.data.url || tab.url
-      };
-    }
-  } catch {
-    return { state: 'need_refresh', tabId: tab.id, url: tab.url };
+  const nonDiscarded = allTabs.filter((t) => !t.discarded);
+  const candidates = sortTelegramCandidateTabs(nonDiscarded.length ? nonDiscarded : allTabs).filter(
+    (t): t is chrome.tabs.Tab & { id: number } => typeof t.id === 'number'
+  );
+  if (!candidates.length) {
+    return { state: 'no_tab' };
   }
-  return { state: 'not_logged_in', tabId: tab.id, url: tab.url };
+
+  let fallbackNotLoggedIn: TgWebLoginStatus | null = null;
+  let fallbackNeedRefresh: TgWebLoginStatus | null = null;
+
+  for (const tab of candidates) {
+    try {
+      const res = await sendMessageWithInject<{ loggedIn: boolean; url: string }>(tab.id, {
+        type: 'CHECK_TG_WEB_STATUS'
+      });
+      if (res?.ok && res.data) {
+        if (res.data.loggedIn) {
+          return {
+            state: 'logged_in',
+            tabId: tab.id,
+            url: res.data.url || tab.url
+          };
+        }
+        if (!fallbackNotLoggedIn) {
+          fallbackNotLoggedIn = {
+            state: 'not_logged_in',
+            tabId: tab.id,
+            url: res.data.url || tab.url
+          };
+        }
+      }
+    } catch {
+      if (!fallbackNeedRefresh) {
+        fallbackNeedRefresh = { state: 'need_refresh', tabId: tab.id, url: tab.url };
+      }
+    }
+  }
+
+  return (
+    fallbackNotLoggedIn ||
+    fallbackNeedRefresh || { state: 'not_logged_in', tabId: candidates[0].id, url: candidates[0].url }
+  );
 }
 
 async function getTelegramWebChatCandidates(): Promise<string[]> {
@@ -346,42 +413,78 @@ async function waitForTabComplete(tabId: number, timeoutMs = 15000): Promise<voi
   });
 }
 
+async function activateTabSafely(tabId: number): Promise<void> {
+  try {
+    await chrome.tabs.update(tabId, { active: true });
+  } catch {
+    await new Promise((r) => setTimeout(r, 200));
+    await chrome.tabs.update(tabId, { active: true }).catch(() => {});
+  }
+}
+
 async function runAutoSetupInTelegramTab(
   payload: AutoSetupPayload,
   callerTabId?: number
 ): Promise<AutoSetupResult> {
   const kTabs = await chrome.tabs.query({ url: 'https://web.telegram.org/k/*' });
-  let targetTab = kTabs[0];
+  const sortedTabs = sortTelegramCandidateTabs(kTabs).filter(
+    (t): t is chrome.tabs.Tab & { id: number } => typeof t.id === 'number'
+  );
 
-  if (!targetTab?.id) {
-    targetTab = await chrome.tabs.create({ url: 'https://web.telegram.org/k/', active: true });
-  } else {
-    await chrome.tabs.update(targetTab.id, { active: true });
+  let targetTab: (chrome.tabs.Tab & { id: number }) | undefined;
+  let firstResponsiveTab: (chrome.tabs.Tab & { id: number }) | undefined;
+
+  for (const candidate of sortedTabs) {
+    try {
+      const statusRes = await sendMessageWithInject<{ loggedIn: boolean; url: string }>(
+        candidate.id,
+        { type: 'CHECK_TG_WEB_STATUS' }
+      );
+      if (statusRes?.ok && statusRes.data) {
+        if (!firstResponsiveTab) firstResponsiveTab = candidate;
+        if (statusRes.data.loggedIn) {
+          targetTab = candidate;
+          break;
+        }
+      }
+    } catch {
+      // try next /k tab
+    }
   }
 
-  if (!targetTab.id) {
-    throw new Error('无法打开 Telegram Web K 标签页');
+  if (!targetTab) {
+    targetTab = firstResponsiveTab;
+  }
+
+  if (!targetTab?.id) {
+    const created = await chrome.tabs.create({ url: 'https://web.telegram.org/k/', active: true });
+    if (!created.id) {
+      throw new Error('无法打开 Telegram Web K 标签页');
+    }
+    targetTab = created as chrome.tabs.Tab & { id: number };
+  } else {
+    await activateTabSafely(targetTab.id);
   }
 
   await waitForTabComplete(targetTab.id);
 
   try {
-    const res = (await chrome.tabs.sendMessage(targetTab.id, {
+    const res = await sendMessageWithInject<AutoSetupResult>(targetTab.id, {
       type: 'RUN_TG_WEB_AUTO_SETUP',
       payload
-    })) as RuntimeResponse<AutoSetupResult> | undefined;
+    });
 
     if (!res?.ok) {
       throw new Error(res?.error || 'Telegram Web 自动配置执行失败');
     }
 
     if (callerTabId) {
-      await chrome.tabs.update(callerTabId, { active: true }).catch(() => {});
+      await activateTabSafely(callerTabId);
     }
     return res.data;
   } catch (err) {
     const msg = err instanceof Error ? err.message : '自动配置失败';
-    if (msg.includes('Receiving end does not exist')) {
+    if (isReceivingEndMissing(msg)) {
       throw new Error('请先刷新一次已打开的 Telegram Web K 标签页后再试');
     }
     throw err;
