@@ -1,0 +1,1527 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  extractFilenameFromUrl,
+  formatBytes,
+  formatDateTime,
+  inferCategory,
+  type CloudFileRecord,
+  type CloudFolderRecord,
+  type FileCategory,
+  type SummaryStats,
+  type TgConfig,
+  type TransferTask
+} from '../shared/types';
+import { APP_VERSION } from '../shared/version';
+import type { TransferBroadcastMessage } from '../shared/messages';
+import { DEFAULT_CONFIG, getConfig, saveConfig, subscribeConfig } from '../storage/config';
+import {
+  addFileRecord,
+  createEmptyStats,
+  createFolder,
+  emptyTrash,
+  exportSnapshot,
+  getFolderPath,
+  getSummaryCounts,
+  importSnapshot,
+  listAllFolders,
+  listFolders,
+  permanentlyDeleteFile,
+  queryFiles,
+  renameFile,
+  renameFolder,
+  restoreFile,
+  trashFile
+} from '../storage/db';
+import { TelegramBotAdapter } from '../storage/adapters/telegram';
+import SettingsDrawer from './components/SettingsDrawer.vue';
+import PreviewModal from './components/PreviewModal.vue';
+import UrlUploadModal from './components/UrlUploadModal.vue';
+import TransferToast from './components/TransferToast.vue';
+
+type NavKey = 'all' | FileCategory | 'trash';
+
+const CATEGORY_LABELS: Record<NavKey, string> = {
+  all: '全部文件',
+  image: '图片',
+  document: '文档',
+  video: '视频',
+  audio: '音频',
+  other: '其它',
+  trash: '回收站'
+};
+
+const FILE_TYPE_TEXT: Record<FileCategory, string> = {
+  image: '图片',
+  document: '文档',
+  video: '视频',
+  audio: '音频',
+  other: '文件'
+};
+
+const config = ref<TgConfig>({ ...DEFAULT_CONFIG });
+const activeNav = ref<NavKey>('all');
+const currentFolderId = ref(0);
+const breadcrumbs = ref<CloudFolderRecord[]>([]);
+const folders = ref<CloudFolderRecord[]>([]);
+const allFolders = ref<CloudFolderRecord[]>([]);
+const files = ref<CloudFileRecord[]>([]);
+const stats = ref<SummaryStats>(createEmptyStats());
+
+const keyword = ref('');
+const page = ref(1);
+const pageSize = 15;
+const totalFiles = ref(0);
+const viewMode = ref<'list' | 'grid'>('list');
+
+const selectedIds = ref<number[]>([]);
+const loading = ref(false);
+const draggingOver = ref(false);
+const notice = ref<{ ok: boolean; text: string } | null>(null);
+
+const settingsOpen = ref(false);
+const urlModalOpen = ref(false);
+const urlUploading = ref(false);
+
+const previewFile = ref<CloudFileRecord | null>(null);
+const previewBlob = ref<Blob | null>(null);
+const previewLoading = ref(false);
+const previewError = ref<string | null>(null);
+
+const tasks = ref<TransferTask[]>([]);
+const fileInputRef = ref<HTMLInputElement | null>(null);
+const snapshotInputRef = ref<HTMLInputElement | null>(null);
+
+const totalPages = computed(() => Math.max(1, Math.ceil(totalFiles.value / pageSize)));
+const isConfigured = computed(() => Boolean(config.value.botToken && config.value.chatId));
+const allSelected = computed(
+  () => files.value.length > 0 && files.value.every((f) => f.id && selectedIds.value.includes(f.id))
+);
+
+let unsubscribeCfg: (() => void) | null = null;
+
+function showNotice(ok: boolean, text: string) {
+  notice.value = { ok, text };
+  setTimeout(() => {
+    if (notice.value?.text === text) {
+      notice.value = null;
+    }
+  }, 4500);
+}
+
+function upsertTask(task: TransferTask) {
+  const idx = tasks.value.findIndex((t) => t.id === task.id);
+  if (idx >= 0) {
+    tasks.value[idx] = task;
+  } else {
+    tasks.value.unshift(task);
+  }
+  if (tasks.value.length > 5) {
+    tasks.value = tasks.value.slice(0, 5);
+  }
+}
+
+function dismissTask(id: string) {
+  tasks.value = tasks.value.filter((t) => t.id !== id);
+}
+
+async function refreshView() {
+  loading.value = true;
+  try {
+    const isTrash = activeNav.value === 'trash';
+    const isAllRoot = activeNav.value === 'all' && !keyword.value.trim();
+
+    const [queryRes, summaryRes, folderList, pathChain, flatFolders] = await Promise.all([
+      queryFiles({
+        folderId: activeNav.value === 'all' && !keyword.value.trim() ? currentFolderId.value : null,
+        category: activeNav.value === 'all' || isTrash ? 'all' : activeNav.value,
+        status: isTrash ? 'trashed' : 'active',
+        keyword: keyword.value,
+        page: page.value,
+        pageSize
+      }),
+      getSummaryCounts(),
+      isAllRoot ? listFolders(currentFolderId.value) : Promise.resolve([]),
+      activeNav.value === 'all' ? getFolderPath(currentFolderId.value) : Promise.resolve([]),
+      listAllFolders()
+    ]);
+
+    files.value = queryRes.items;
+    totalFiles.value = queryRes.total;
+    stats.value = summaryRes;
+    folders.value = folderList;
+    breadcrumbs.value = pathChain;
+    allFolders.value = flatFolders;
+    selectedIds.value = [];
+  } finally {
+    loading.value = false;
+  }
+}
+
+watch([activeNav, currentFolderId], () => {
+  page.value = 1;
+  void refreshView();
+});
+
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+watch(keyword, () => {
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    page.value = 1;
+    void refreshView();
+  }, 180);
+});
+
+watch(page, () => {
+  void refreshView();
+});
+
+function selectNav(nav: NavKey) {
+  activeNav.value = nav;
+  if (nav === 'all') {
+    currentFolderId.value = 0;
+  }
+  page.value = 1;
+}
+
+function openFolder(folderId: number) {
+  activeNav.value = 'all';
+  currentFolderId.value = folderId;
+  page.value = 1;
+}
+
+function toggleSelectAll() {
+  if (allSelected.value) {
+    selectedIds.value = [];
+  } else {
+    selectedIds.value = files.value.map((f) => f.id!).filter(Boolean);
+  }
+}
+
+function toggleRowSelect(id: number) {
+  if (selectedIds.value.includes(id)) {
+    selectedIds.value = selectedIds.value.filter((x) => x !== id);
+  } else {
+    selectedIds.value = [...selectedIds.value, id];
+  }
+}
+
+function triggerLocalUpload() {
+  if (!isConfigured.value) {
+    settingsOpen.value = true;
+    showNotice(false, '请先配置 Telegram Bot Token 与 Chat ID');
+    return;
+  }
+  fileInputRef.value?.click();
+}
+
+async function uploadBlobList(entries: Array<{ blob: Blob; name: string; mime: string; sourceUrl?: string }>) {
+  if (!isConfigured.value) {
+    settingsOpen.value = true;
+    showNotice(false, '请先配置 Telegram Bot Token 与 Chat ID');
+    return;
+  }
+  const adapter = new TelegramBotAdapter(config.value);
+  const targetFolderId = activeNav.value === 'all' ? currentFolderId.value : config.value.defaultFolderId || 0;
+
+  for (const entry of entries) {
+    const taskId = `local_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    upsertTask({
+      id: taskId,
+      kind: 'upload',
+      name: entry.name,
+      progress: 0,
+      status: 'running',
+      detail: '准备分片上传',
+      updatedAt: Date.now()
+    });
+    try {
+      const chunks = await adapter.uploadBlob(entry.blob, entry.name, entry.mime, (percent, detail) => {
+        upsertTask({
+          id: taskId,
+          kind: 'upload',
+          name: entry.name,
+          progress: percent,
+          status: 'running',
+          detail,
+          updatedAt: Date.now()
+        });
+      });
+
+      const now = Date.now();
+      await addFileRecord({
+        folderId: targetFolderId,
+        name: entry.name,
+        mimeType: entry.mime || 'application/octet-stream',
+        size: entry.blob.size,
+        category: inferCategory(entry.name, entry.mime),
+        status: 'active',
+        provider: 'telegram',
+        chunks,
+        sourceUrl: entry.sourceUrl,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: 0
+      });
+
+      upsertTask({
+        id: taskId,
+        kind: 'upload',
+        name: entry.name,
+        progress: 100,
+        status: 'done',
+        detail: `已分 ${chunks.length} 片完成`,
+        updatedAt: Date.now()
+      });
+      await refreshView();
+    } catch (err) {
+      upsertTask({
+        id: taskId,
+        kind: 'upload',
+        name: entry.name,
+        progress: 0,
+        status: 'error',
+        error: err instanceof Error ? err.message : '上传失败',
+        updatedAt: Date.now()
+      });
+    }
+  }
+}
+
+async function handleFileInputChange(ev: Event) {
+  const input = ev.target as HTMLInputElement;
+  const list = input.files ? Array.from(input.files) : [];
+  input.value = '';
+  if (list.length === 0) return;
+  await uploadBlobList(
+    list.map((f) => ({
+      blob: f,
+      name: f.name,
+      mime: f.type || 'application/octet-stream'
+    }))
+  );
+}
+
+async function handleDrop(ev: DragEvent) {
+  draggingOver.value = false;
+  const dropped = ev.dataTransfer?.files ? Array.from(ev.dataTransfer.files) : [];
+  if (dropped.length === 0) return;
+  await uploadBlobList(
+    dropped.map((f) => ({
+      blob: f,
+      name: f.name,
+      mime: f.type || 'application/octet-stream'
+    }))
+  );
+}
+
+async function handleUrlUploadSubmit(payload: { url: string; filename?: string }) {
+  if (!isConfigured.value) {
+    urlModalOpen.value = false;
+    settingsOpen.value = true;
+    showNotice(false, '请先配置 Telegram Bot Token 与 Chat ID');
+    return;
+  }
+  urlUploading.value = true;
+  try {
+    const res = await fetch(payload.url);
+    if (!res.ok) {
+      throw new Error(`抓取资源失败 (${res.status})`);
+    }
+    const blob = await res.blob();
+    const mime = res.headers.get('content-type')?.split(';')[0].trim() || blob.type || 'application/octet-stream';
+    const disposition = res.headers.get('content-disposition');
+    const name = payload.filename || extractFilenameFromUrl(payload.url, disposition, mime);
+    urlModalOpen.value = false;
+    await uploadBlobList([{ blob, name, mime, sourceUrl: payload.url }]);
+  } catch (err) {
+    showNotice(
+      false,
+      err instanceof Error ? `${err.message}（若目标站拒绝跨域，可在该网页打开插件弹窗直接上传）` : '链接抓取失败'
+    );
+  } finally {
+    urlUploading.value = false;
+  }
+}
+
+async function handleCreateFolder() {
+  const name = window.prompt('请输入新文件夹名称');
+  if (!name || !name.trim()) return;
+  try {
+    await createFolder(currentFolderId.value, name.trim());
+    await refreshView();
+    showNotice(true, `已创建文件夹「${name.trim()}」`);
+  } catch (err) {
+    showNotice(false, err instanceof Error ? err.message : '创建文件夹失败');
+  }
+}
+
+async function handleRenameFolder(folder: CloudFolderRecord) {
+  const next = window.prompt('重命名文件夹', folder.name);
+  if (!next || next.trim() === folder.name) return;
+  try {
+    await renameFolder(folder.id!, next.trim());
+    await refreshView();
+  } catch (err) {
+    showNotice(false, err instanceof Error ? err.message : '重命名失败');
+  }
+}
+
+async function handleRenameFile(file: CloudFileRecord) {
+  const next = window.prompt('重命名文件', file.name);
+  if (!next || next.trim() === file.name) return;
+  await renameFile(file.id!, next.trim());
+  await refreshView();
+}
+
+async function handlePreview(file: CloudFileRecord) {
+  previewFile.value = file;
+  previewBlob.value = null;
+  previewError.value = null;
+  previewLoading.value = true;
+  try {
+    const adapter = new TelegramBotAdapter(config.value);
+    previewBlob.value = await adapter.downloadChunks(file.chunks, file.mimeType);
+  } catch (err) {
+    previewError.value = err instanceof Error ? err.message : '拉取文件分片失败';
+  } finally {
+    previewLoading.value = false;
+  }
+}
+
+async function handleDownload(file: CloudFileRecord) {
+  const taskId = `dl_${file.id}_${Date.now()}`;
+  upsertTask({
+    id: taskId,
+    kind: 'download',
+    name: file.name,
+    progress: 0,
+    status: 'running',
+    detail: '准备拉取分片',
+    updatedAt: Date.now()
+  });
+  try {
+    const adapter = new TelegramBotAdapter(config.value);
+    const blob = await adapter.downloadChunks(file.chunks, file.mimeType, (percent, detail) => {
+      upsertTask({
+        id: taskId,
+        kind: 'download',
+        name: file.name,
+        progress: percent,
+        status: 'running',
+        detail,
+        updatedAt: Date.now()
+      });
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    upsertTask({
+      id: taskId,
+      kind: 'download',
+      name: file.name,
+      progress: 100,
+      status: 'done',
+      detail: '合并下载完成',
+      updatedAt: Date.now()
+    });
+  } catch (err) {
+    upsertTask({
+      id: taskId,
+      kind: 'download',
+      name: file.name,
+      progress: 0,
+      status: 'error',
+      error: err instanceof Error ? err.message : '下载失败',
+      updatedAt: Date.now()
+    });
+  }
+}
+
+async function handleTrashFile(file: CloudFileRecord) {
+  await trashFile(file.id!);
+  await refreshView();
+}
+
+async function handleRestoreFile(file: CloudFileRecord) {
+  await restoreFile(file.id!);
+  await refreshView();
+}
+
+async function handleHardDelete(file: CloudFileRecord) {
+  if (!window.confirm(`确认彻底删除「${file.name}」并同步清理 Telegram 分片消息吗？`)) return;
+  try {
+    if (isConfigured.value && file.chunks.length > 0) {
+      const adapter = new TelegramBotAdapter(config.value);
+      await adapter.deleteChunks(file.chunks);
+    }
+    await permanentlyDeleteFile(file.id!);
+    await refreshView();
+    showNotice(true, `已彻底删除「${file.name}」`);
+  } catch (err) {
+    showNotice(false, err instanceof Error ? err.message : '删除失败');
+  }
+}
+
+async function handleBatchTrash() {
+  for (const id of selectedIds.value) {
+    await trashFile(id);
+  }
+  await refreshView();
+}
+
+async function handleBatchRestore() {
+  for (const id of selectedIds.value) {
+    await restoreFile(id);
+  }
+  await refreshView();
+}
+
+async function handleEmptyTrash() {
+  if (!window.confirm('确认清空回收站并删除关联的 Telegram 频道分片消息吗？')) return;
+  const trashed = await emptyTrash();
+  if (isConfigured.value) {
+    const adapter = new TelegramBotAdapter(config.value);
+    for (const item of trashed) {
+      try {
+        await adapter.deleteChunks(item.chunks);
+      } catch {
+        // continue cleaning remaining items
+      }
+    }
+  }
+  await refreshView();
+  showNotice(true, `已清空回收站（共 ${trashed.length} 项）`);
+}
+
+async function handleExportSnapshot() {
+  const snap = await exportSnapshot();
+  const json = JSON.stringify(snap, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `tg-cloud-index-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+
+  if (isConfigured.value) {
+    try {
+      const adapter = new TelegramBotAdapter(config.value);
+      const syncRes = await adapter.syncIndexToTelegram(json);
+      const nextCfg = await saveConfig({
+        lastSyncAt: Date.now(),
+        lastSyncFileId: syncRes.fileId
+      });
+      config.value = nextCfg;
+      showNotice(true, '已导出本地索引快照，并同步备份至 Telegram 私有频道');
+      return;
+    } catch (err) {
+      showNotice(
+        false,
+        `已下载本地索引 JSON，但同步 TG 频道失败：${err instanceof Error ? err.message : '未知错误'}`
+      );
+      return;
+    }
+  }
+  showNotice(true, '已导出本地索引快照 JSON');
+}
+
+function triggerImportSnapshot() {
+  snapshotInputRef.value?.click();
+}
+
+async function handleImportSnapshotFile(ev: Event) {
+  const input = ev.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    const res = await importSnapshot(parsed);
+    await refreshView();
+    showNotice(true, `导入完成：新增 ${res.addedFolders} 个文件夹、${res.addedFiles} 个文件`);
+  } catch (err) {
+    showNotice(false, err instanceof Error ? err.message : '导入快照失败');
+  }
+}
+
+function handleRuntimeBroadcast(message: TransferBroadcastMessage) {
+  if (message?.type === 'TRANSFER_TASK_UPDATE' && message.task) {
+    upsertTask(message.task);
+    if (message.task.status === 'done') {
+      void refreshView();
+    }
+  }
+}
+
+onMounted(async () => {
+  config.value = await getConfig();
+  unsubscribeCfg = subscribeConfig((next) => {
+    config.value = next;
+  });
+  if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
+    chrome.runtime.onMessage.addListener(handleRuntimeBroadcast);
+  }
+  await refreshView();
+});
+
+onBeforeUnmount(() => {
+  unsubscribeCfg?.();
+  if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
+    chrome.runtime.onMessage.removeListener(handleRuntimeBroadcast);
+  }
+});
+</script>
+
+<template>
+  <div class="drive-shell">
+    <!-- Top Bar -->
+    <header class="top-header">
+      <div class="h-row">
+        <div class="brand-logo">TG</div>
+        <span class="brand-name">TG Cloud Drive</span>
+        <span class="version-pill">v{{ APP_VERSION }}</span>
+      </div>
+
+      <div class="h-row">
+        <span class="conn-pill" :class="isConfigured ? 'conn-ok' : 'conn-warn'">
+          {{ isConfigured ? 'Telegram 私有频道已绑定' : '未配置 Telegram Bot' }}
+        </span>
+        <button type="button" class="ctl-btn" @click="triggerImportSnapshot">导入索引</button>
+        <button type="button" class="ctl-btn ctl-btn-primary" @click="settingsOpen = true">
+          存储配置
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Body -->
+    <div class="main-body">
+      <!-- Left Sidebar -->
+      <aside class="sidebar">
+        <div class="nav-list">
+          <button
+            v-for="key in (['all', 'image', 'document', 'video', 'audio', 'other', 'trash'] as NavKey[])"
+            :key="key"
+            type="button"
+            class="ctl-btn nav-item"
+            :class="{ 'nav-active': activeNav === key }"
+            @click="selectNav(key)"
+          >
+            <span class="nav-label">{{ CATEGORY_LABELS[key] }}</span>
+            <span class="nav-count">
+              {{ key === 'trash' ? stats.trash : stats[key] }}
+            </span>
+          </button>
+        </div>
+
+        <div class="pool-card">
+          <div class="pool-title">已接入存储池</div>
+          <div class="pool-row">
+            <span class="pool-name">Telegram 频道</span>
+            <span class="pool-cap">∞ 无限</span>
+          </div>
+          <div class="pool-meta">
+            已索引 {{ stats.all }} 个文件 · {{ formatBytes(stats.totalBytes) }}
+          </div>
+          <div class="pool-divider" />
+          <div class="pool-upcoming-title">多云聚合扩展（规划中）</div>
+          <div class="pool-upcoming-item">Google Drive 15GB · 规划中</div>
+          <div class="pool-upcoming-item">OneDrive 教育版 · 规划中</div>
+          <div class="pool-upcoming-item">Cloudflare R2 / WebDAV · 规划中</div>
+        </div>
+      </aside>
+
+      <!-- Right Workspace -->
+      <main
+        class="workspace"
+        @dragover.prevent="draggingOver = true"
+        @dragleave.prevent="draggingOver = false"
+        @drop.prevent="handleDrop"
+      >
+        <!-- Toolbar -->
+        <div class="toolbar">
+          <div class="h-row toolbar-left">
+            <button
+              v-if="activeNav !== 'trash'"
+              type="button"
+              class="ctl-btn ctl-btn-primary"
+              @click="triggerLocalUpload"
+            >
+              上传文件
+            </button>
+            <button
+              v-if="activeNav === 'all'"
+              type="button"
+              class="ctl-btn"
+              @click="handleCreateFolder"
+            >
+              新建文件夹
+            </button>
+            <button
+              v-if="activeNav !== 'trash'"
+              type="button"
+              class="ctl-btn"
+              @click="urlModalOpen = true"
+            >
+              链接上传
+            </button>
+            <button
+              v-if="activeNav !== 'trash'"
+              type="button"
+              class="ctl-btn"
+              @click="handleExportSnapshot"
+            >
+              备份索引
+            </button>
+            <button
+              v-if="activeNav === 'trash'"
+              type="button"
+              class="ctl-btn ctl-btn-danger"
+              :disabled="stats.trash === 0"
+              @click="handleEmptyTrash"
+            >
+              清空回收站
+            </button>
+          </div>
+
+          <div class="h-row toolbar-right">
+            <input
+              v-model="keyword"
+              type="text"
+              class="ctl-input search-input"
+              placeholder="搜索文件名..."
+            />
+            <button
+              type="button"
+              class="ctl-btn"
+              :class="{ 'ctl-btn-active': viewMode === 'list' }"
+              @click="viewMode = 'list'"
+            >
+              列表
+            </button>
+            <button
+              type="button"
+              class="ctl-btn"
+              :class="{ 'ctl-btn-active': viewMode === 'grid' }"
+              @click="viewMode = 'grid'"
+            >
+              网格
+            </button>
+            <button
+              type="button"
+              class="ctl-btn"
+              :disabled="page <= 1"
+              @click="page = 1"
+            >
+              首页
+            </button>
+            <button
+              type="button"
+              class="ctl-btn"
+              :disabled="page <= 1"
+              @click="page = Math.max(1, page - 1)"
+            >
+              上页
+            </button>
+            <span class="ctl-label page-text">{{ page }} / {{ totalPages }}</span>
+            <button
+              type="button"
+              class="ctl-btn"
+              :disabled="page >= totalPages"
+              @click="page = Math.min(totalPages, page + 1)"
+            >
+              下页
+            </button>
+          </div>
+        </div>
+
+        <!-- Notice Banner -->
+        <div
+          v-if="notice"
+          class="notice-bar"
+          :class="notice.ok ? 'notice-ok' : 'notice-err'"
+        >
+          {{ notice.text }}
+        </div>
+
+        <!-- Breadcrumb & Batch Bar -->
+        <div class="sub-bar">
+          <div class="h-row breadcrumb-row">
+            <template v-if="activeNav === 'all' && !keyword.trim()">
+              <button
+                type="button"
+                class="ctl-btn crumb-btn"
+                @click="openFolder(0)"
+              >
+                全部文件
+              </button>
+              <template v-for="item in breadcrumbs" :key="item.id">
+                <span class="crumb-sep">/</span>
+                <button
+                  type="button"
+                  class="ctl-btn crumb-btn"
+                  @click="openFolder(item.id!)"
+                >
+                  {{ item.name }}
+                </button>
+              </template>
+            </template>
+            <span v-else class="ctl-label">
+              {{ keyword.trim() ? `搜索「${keyword.trim()}」` : CATEGORY_LABELS[activeNav] }}（共 {{ totalFiles }} 项）
+            </span>
+          </div>
+
+          <div v-if="selectedIds.length > 0" class="h-row">
+            <span class="ctl-label">已选 {{ selectedIds.length }} 项</span>
+            <button
+              v-if="activeNav !== 'trash'"
+              type="button"
+              class="ctl-btn ctl-btn-danger"
+              @click="handleBatchTrash"
+            >
+              批量移入回收站
+            </button>
+            <button
+              v-else
+              type="button"
+              class="ctl-btn ctl-btn-primary"
+              @click="handleBatchRestore"
+            >
+              批量恢复
+            </button>
+          </div>
+        </div>
+
+        <!-- File Content Area -->
+        <div class="content-scroll">
+          <div v-if="draggingOver" class="drop-overlay">
+            释放文件立即分片上传至 Telegram 私有频道
+          </div>
+
+          <div v-if="loading && files.length === 0 && folders.length === 0" class="empty-box">
+            正在加载云盘数据...
+          </div>
+
+          <div v-else-if="files.length === 0 && folders.length === 0" class="empty-box">
+            <div class="empty-title">暂无文件</div>
+            <div class="empty-desc">
+              可直接拖拽本地文件到此处上传，或点击浏览器右上角插件图标一键嗅探并转存网页图片、视频与文档。
+            </div>
+          </div>
+
+          <!-- List View -->
+          <div v-else-if="viewMode === 'list'" class="file-table">
+            <div class="table-row table-head">
+              <div class="col-check">
+                <input type="checkbox" :checked="allSelected" @change="toggleSelectAll" />
+              </div>
+              <div class="col-name">文件名</div>
+              <div class="col-size">大小</div>
+              <div class="col-type">类型</div>
+              <div class="col-time">时间</div>
+              <div class="col-ops">操作</div>
+            </div>
+
+            <!-- Folders -->
+            <div
+              v-for="folder in folders"
+              :key="`dir_${folder.id}`"
+              class="table-row folder-row"
+            >
+              <div class="col-check" />
+              <div class="col-name clickable-name" @click="openFolder(folder.id!)">
+                <span class="badge-folder">目录</span>
+                <span class="name-text">{{ folder.name }}</span>
+              </div>
+              <div class="col-size">-</div>
+              <div class="col-type">文件夹</div>
+              <div class="col-time">{{ formatDateTime(folder.updatedAt) }}</div>
+              <div class="col-ops h-row">
+                <button type="button" class="ctl-btn" @click="openFolder(folder.id!)">打开</button>
+                <button type="button" class="ctl-btn" @click="handleRenameFolder(folder)">
+                  重命名
+                </button>
+              </div>
+            </div>
+
+            <!-- Files -->
+            <div
+              v-for="file in files"
+              :key="`file_${file.id}`"
+              class="table-row"
+            >
+              <div class="col-check">
+                <input
+                  type="checkbox"
+                  :checked="selectedIds.includes(file.id!)"
+                  @change="toggleRowSelect(file.id!)"
+                />
+              </div>
+              <div class="col-name clickable-name" @click="handlePreview(file)">
+                <span class="badge-type" :class="`type-${file.category}`">
+                  {{ FILE_TYPE_TEXT[file.category] }}
+                </span>
+                <span class="name-text" :title="file.name">{{ file.name }}</span>
+                <span v-if="file.chunks.length > 1" class="chunk-tag">
+                  {{ file.chunks.length }}片
+                </span>
+              </div>
+              <div class="col-size">{{ formatBytes(file.size) }}</div>
+              <div class="col-type">{{ FILE_TYPE_TEXT[file.category] }}</div>
+              <div class="col-time">{{ formatDateTime(file.createdAt) }}</div>
+              <div class="col-ops h-row">
+                <template v-if="activeNav !== 'trash'">
+                  <button type="button" class="ctl-btn" @click="handlePreview(file)">预览</button>
+                  <button type="button" class="ctl-btn" @click="handleDownload(file)">下载</button>
+                  <button type="button" class="ctl-btn" @click="handleRenameFile(file)">
+                    重命名
+                  </button>
+                  <button
+                    type="button"
+                    class="ctl-btn ctl-btn-danger"
+                    @click="handleTrashFile(file)"
+                  >
+                    删除
+                  </button>
+                </template>
+                <template v-else>
+                  <button
+                    type="button"
+                    class="ctl-btn ctl-btn-primary"
+                    @click="handleRestoreFile(file)"
+                  >
+                    恢复
+                  </button>
+                  <button
+                    type="button"
+                    class="ctl-btn ctl-btn-danger"
+                    @click="handleHardDelete(file)"
+                  >
+                    彻底删除
+                  </button>
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <!-- Grid View -->
+          <div v-else class="grid-wrap">
+            <div
+              v-for="folder in folders"
+              :key="`gdir_${folder.id}`"
+              class="grid-card"
+            >
+              <div class="grid-icon-box dir-box" @click="openFolder(folder.id!)">目录</div>
+              <div class="grid-title" :title="folder.name" @click="openFolder(folder.id!)">
+                {{ folder.name }}
+              </div>
+              <div class="grid-sub">文件夹</div>
+              <div class="h-row grid-actions">
+                <button type="button" class="ctl-btn" @click="openFolder(folder.id!)">打开</button>
+                <button type="button" class="ctl-btn" @click="handleRenameFolder(folder)">
+                  改名
+                </button>
+              </div>
+            </div>
+
+            <div
+              v-for="file in files"
+              :key="`gfile_${file.id}`"
+              class="grid-card"
+            >
+              <div
+                class="grid-icon-box"
+                :class="`type-${file.category}`"
+                @click="handlePreview(file)"
+              >
+                {{ FILE_TYPE_TEXT[file.category] }}
+              </div>
+              <div class="grid-title" :title="file.name" @click="handlePreview(file)">
+                {{ file.name }}
+              </div>
+              <div class="grid-sub">{{ formatBytes(file.size) }}</div>
+              <div class="h-row grid-actions">
+                <button
+                  v-if="activeNav !== 'trash'"
+                  type="button"
+                  class="ctl-btn"
+                  @click="handleDownload(file)"
+                >
+                  下载
+                </button>
+                <button
+                  v-if="activeNav !== 'trash'"
+                  type="button"
+                  class="ctl-btn ctl-btn-danger"
+                  @click="handleTrashFile(file)"
+                >
+                  删除
+                </button>
+                <button
+                  v-else
+                  type="button"
+                  class="ctl-btn ctl-btn-primary"
+                  @click="handleRestoreFile(file)"
+                >
+                  恢复
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- Hidden file inputs -->
+    <input
+      ref="fileInputRef"
+      type="file"
+      multiple
+      class="hidden-input"
+      @change="handleFileInputChange"
+    />
+    <input
+      ref="snapshotInputRef"
+      type="file"
+      accept=".json,application/json"
+      class="hidden-input"
+      @change="handleImportSnapshotFile"
+    />
+
+    <!-- Drawers & Modals -->
+    <SettingsDrawer
+      :visible="settingsOpen"
+      :config="config"
+      :folders="allFolders"
+      @close="settingsOpen = false"
+      @updated="(next) => (config = next)"
+    />
+
+    <UrlUploadModal
+      :visible="urlModalOpen"
+      :uploading="urlUploading"
+      @close="urlModalOpen = false"
+      @submit="handleUrlUploadSubmit"
+    />
+
+    <PreviewModal
+      :file="previewFile"
+      :blob="previewBlob"
+      :loading="previewLoading"
+      :error="previewError"
+      @close="previewFile = null"
+      @download="handleDownload"
+    />
+
+    <TransferToast :tasks="tasks" @dismiss="dismissTask" />
+  </div>
+</template>
+
+<style scoped>
+.drive-shell {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #f5f7fa;
+}
+
+.top-header {
+  height: 50px;
+  padding: 10px;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.brand-logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brand-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.version-pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.conn-pill {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.conn-ok {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.conn-warn {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.main-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.sidebar {
+  width: 210px;
+  flex-shrink: 0;
+  background: #ffffff;
+  border-right: 1px solid #e5e7eb;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow-y: auto;
+}
+
+.nav-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.nav-item {
+  width: 100%;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.nav-item:last-child {
+  margin-bottom: 0;
+}
+
+.nav-item:hover {
+  background: #f3f4f6;
+  border-color: transparent;
+}
+
+.nav-active {
+  background: #e0f2fe !important;
+  color: #0284c7 !important;
+  font-weight: 600;
+}
+
+.nav-count {
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.pool-card {
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 10px;
+}
+
+.pool-title {
+  font-weight: 600;
+  color: #111827;
+  margin-bottom: 8px;
+}
+
+.pool-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.pool-name {
+  font-weight: 600;
+  color: #0284c7;
+}
+
+.pool-cap {
+  font-weight: 600;
+  color: #059669;
+}
+
+.pool-meta {
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.pool-divider {
+  height: 1px;
+  background: #e5e7eb;
+  margin: 8px 0;
+}
+
+.pool-upcoming-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #6b7280;
+  margin-bottom: 4px;
+}
+
+.pool-upcoming-item {
+  font-size: 11px;
+  color: #9ca3af;
+  margin-bottom: 2px;
+}
+
+.workspace {
+  flex: 1;
+  min-width: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  position: relative;
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.toolbar-left,
+.toolbar-right {
+  margin-bottom: 10px;
+}
+
+.search-input {
+  width: 170px;
+}
+
+.page-text {
+  padding: 0 4px;
+}
+
+.notice-bar {
+  padding: 8px 10px;
+  border-radius: 6px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+
+.notice-ok {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.notice-err {
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  color: #9f1239;
+}
+
+.sub-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 10px;
+  min-height: 40px;
+}
+
+.breadcrumb-row {
+  flex-wrap: wrap;
+}
+
+.crumb-btn {
+  padding: 0 8px;
+}
+
+.crumb-sep {
+  color: #9ca3af;
+}
+
+.content-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+}
+
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 167, 255, 0.12);
+  border: 2px dashed #06a7ff;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: #0284c7;
+  z-index: 20;
+}
+
+.empty-box {
+  padding: 48px 20px;
+  text-align: center;
+  color: #6b7280;
+}
+
+.empty-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 8px;
+}
+
+.empty-desc {
+  max-width: 460px;
+  margin: 0 auto;
+  line-height: 1.6;
+}
+
+.file-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.table-row {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.table-row:hover {
+  background: #f8fafc;
+}
+
+.table-head {
+  background: #f9fafb;
+  font-weight: 600;
+  color: #4b5563;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.col-check {
+  width: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.col-name {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  align-items: center;
+  margin-right: 10px;
+  overflow: hidden;
+}
+
+.clickable-name {
+  cursor: pointer;
+}
+
+.name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #111827;
+}
+
+.clickable-name:hover .name-text {
+  color: #06a7ff;
+}
+
+.badge-folder,
+.badge-type {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  margin-right: 10px;
+  flex-shrink: 0;
+}
+
+.badge-folder {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.badge-type.type-image {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.badge-type.type-video {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.badge-type.type-document {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.badge-type.type-audio {
+  background: #fae8ff;
+  color: #a21caf;
+}
+
+.badge-type.type-other {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+.chunk-tag {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #f3f4f6;
+  color: #6b7280;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+
+.col-size {
+  width: 90px;
+  flex-shrink: 0;
+  color: #6b7280;
+}
+
+.col-type {
+  width: 72px;
+  flex-shrink: 0;
+  color: #6b7280;
+}
+
+.col-time {
+  width: 130px;
+  flex-shrink: 0;
+  color: #6b7280;
+}
+
+.col-ops {
+  flex-shrink: 0;
+  justify-content: flex-end;
+}
+
+.grid-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 -10px -10px 0;
+}
+
+.grid-card {
+  width: 186px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 10px;
+  margin: 0 10px 10px 0;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+}
+
+.grid-card:hover {
+  border-color: #06a7ff;
+}
+
+.grid-icon-box {
+  height: 76px;
+  border-radius: 6px;
+  background: #f3f4f6;
+  color: #4b5563;
+  font-weight: 700;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.dir-box {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.grid-icon-box.type-image {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.grid-icon-box.type-video {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.grid-icon-box.type-document {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.grid-title {
+  font-weight: 600;
+  color: #111827;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 4px;
+  cursor: pointer;
+}
+
+.grid-sub {
+  font-size: 11px;
+  color: #6b7280;
+  margin-bottom: 10px;
+}
+
+.grid-actions {
+  margin-top: auto;
+}
+
+.hidden-input {
+  display: none;
+}
+</style>
