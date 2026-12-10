@@ -1,49 +1,71 @@
+// Ignore near-black frames, while retaining dark scenes with visible details.
+export function isBlankVideoFrame(pixels: Uint8ClampedArray) {
+  let visible = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) > 24) visible++;
+  }
+  return visible < pixels.length / 4 * 0.005;
+}
+
+export async function isBlankCover(blob: Blob) {
+  const image = await createImageBitmap(blob);
+  try {
+    const canvas = new OffscreenCanvas(80, 45);
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0, 80, 45);
+    return isBlankVideoFrame(context.getImageData(0, 0, 80, 45).data);
+  } finally { image.close(); }
+}
+
 export async function videoFrame(blob: Blob): Promise<Blob> {
   const url = URL.createObjectURL(blob);
   const video = document.createElement('video');
   video.muted = true;
-  try {
-    return await new Promise<Blob>((resolve, reject) => {
-      const timer = setTimeout(() => reject(Error('视频封面读取超时')), 5000);
-      function draw() {
-        if (!video.videoWidth) return;
-        const ratio = Math.min(
-          1,
-          320 / Math.max(video.videoWidth, video.videoHeight)
-        );
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(video.videoWidth * ratio));
-        canvas.height = Math.max(1, Math.round(video.videoHeight * ratio));
-        canvas
-          .getContext('2d')!
-          .drawImage(video, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(
-          (b) => {
-            clearTimeout(timer);
-            if (b) resolve(b);
-            else reject(Error('无法生成封面'));
-          },
-          'image/jpeg',
-          0.7
-        );
-      }
-      video.onerror = () => {
+  video.preload = 'auto';
+  video.playsInline = true;
+  function waitFor(event: 'loadeddata' | 'seeked', action: () => void) {
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => finish(Error('视频封面读取超时')), 5000);
+      const ready = () => finish();
+      const errorHandler = () => finish(Error('无法解码视频'));
+      function finish(error?: Error) {
         clearTimeout(timer);
-        reject(Error('无法解码视频'));
-      };
-      video.onloadeddata = () => {
-        const position = Math.min(1, (video.duration || 0) / 2);
-        if (position > 0) {
-          video.onseeked = draw;
-          video.currentTime = position;
-        } else draw();
-      };
-      video.src = url;
+        video.removeEventListener(event, ready);
+        video.removeEventListener('error', errorHandler);
+        error ? reject(error) : resolve();
+      }
+      video.addEventListener(event, ready, { once: true });
+      video.addEventListener('error', errorHandler, { once: true });
+      try { action(); } catch (error) { finish(error instanceof Error ? error : Error('无法读取视频')); }
     });
+  }
+  try {
+    await waitFor('loadeddata', () => { video.src = url; });
+    if (!video.videoWidth) throw Error('视频画面为空');
+    const ratio = Math.min(1, 320 / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(video.videoWidth * ratio));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * ratio));
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    const end = Math.max(0, duration - 0.05);
+    const positions = [...new Set([
+      Math.min(1, duration / 2), Math.min(5, duration * 0.1),
+      Math.min(15, duration * 0.25), Math.min(30, duration * 0.5)
+    ].map(time => Math.min(end, time)))];
+    for (const position of positions) {
+      if (Math.abs(video.currentTime - position) > 0.001) {
+        await waitFor('seeked', () => { video.currentTime = position; });
+      }
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      if (isBlankVideoFrame(context.getImageData(0, 0, canvas.width, canvas.height).data)) continue;
+      return await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('无法生成封面')), 'image/jpeg', 0.7);
+      });
+    }
+    // A generic video icon is more useful than caching an entirely black image.
+    throw Error('暂未找到可用的视频封面');
   } finally {
-    video.onloadeddata = null;
-    video.onseeked = null;
-    video.onerror = null;
     video.removeAttribute('src');
     video.load();
     URL.revokeObjectURL(url);

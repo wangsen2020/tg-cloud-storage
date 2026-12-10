@@ -1,4 +1,4 @@
-import { isTelegramVideoStream, readTelegramMedia, telegramMediaLimit } from '../shared/telegram-page-media';
+import { isTelegramVideoSource, readTelegramMedia, telegramMediaLimit } from '../shared/telegram-page-media';
 import { mountDocumentLinks } from './document-links';
 import type { RuntimeRequest, RuntimeResponse, UploadResourcePayload } from '../shared/messages';
 import { getFileExtension } from '../shared/types';
@@ -146,7 +146,7 @@ export function mountMediaSave() {
     clearTimeout(noticeTimer);
     status.hidden = false;
     label.textContent = text;
-    noticeTimer = window.setTimeout(() => { status.hidden = true; }, duration);
+    if (duration > 0) noticeTimer = window.setTimeout(() => { status.hidden = true; }, duration);
   }
   status.querySelector('button')!.addEventListener('click', () => { status.hidden = true; });
   async function save(url: string, expectedDocument = false, onState = () => {}, telegramVideo = false) {
@@ -154,10 +154,10 @@ export function mountMediaSave() {
     uploading.add(url);
     onState();
     layout();
-    notify('正在保存到 TG 云盘…');
+    notify('正在保存到 TG 云盘…', 0);
     try {
       const payload: UploadResourcePayload = { url, pageTitle: document.title, expectedDocument };
-      if (telegramVideo && isTelegramVideoStream(new URL(url))) {
+      if (telegramVideo && isTelegramVideoSource(new URL(url))) {
         payload.telegramStream = true;
       } else if (url.startsWith('blob:')) {
         const media = await readTelegramMedia(url, telegramVideo, telegramMediaLimit);

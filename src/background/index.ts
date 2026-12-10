@@ -1,4 +1,5 @@
-import { isTelegramVideoStream, readTelegramMedia, telegramMediaLimit } from '../shared/telegram-page-media';
+import { isTelegramVideoSource, telegramMediaLimit } from '../shared/telegram-page-media';
+import { readTelegramVideoFromTab } from './telegram-media';
 import { connectDrive } from './drive';
 import { runUpload, stageUpload } from '../storage/uploads';
 import {
@@ -171,23 +172,14 @@ async function uploadUrlToTelegram(payload: UploadResourcePayload, sender?: chro
     let mediaType = payload.mimeType || '';
     if (payload.telegramStream) {
       if (senderOrigin !== 'https://web.telegram.org' || sender?.tab?.id === undefined ||
-          !isTelegramVideoStream(new URL(payload.url))) throw new Error('Telegram 播放地址无效');
-      const [execution] = await chrome.scripting.executeScript({
-        target: { tabId: sender.tab.id, frameIds: [sender.frameId ?? 0] },
-        world: 'MAIN',
-        func: readTelegramMedia,
-        args: [payload.url, true, telegramMediaLimit, true]
-      });
-      const media = execution?.result;
-      if (!media) throw new Error('无法读取 Telegram 页面，请刷新后重试');
-      if (!media.ok) throw new Error(media.error);
-      encoded = media.data;
-      mediaType = media.mimeType;
-    }
-    if (encoded) {
+          !isTelegramVideoSource(new URL(payload.url))) throw new Error('Telegram 播放地址无效');
+      blob = await readTelegramVideoFromTab(payload.url, sender.tab.id, sender.frameId ?? 0,
+        (bytes, total) => broadcastTask({ id: taskId, kind: 'upload', name: initialName,
+          progress: Math.round(bytes / total * 10), status: 'running',
+          detail: `正在读取 Telegram 视频 ${Math.round(bytes / total * 100)}%`, updatedAt: Date.now() }));
+    } else if (encoded) {
       const source = new URL(payload.url);
-      const validSource = payload.telegramStream ? isTelegramVideoStream(source) :
-        source.protocol === 'blob:' && source.origin === 'https://web.telegram.org';
+      const validSource = source.protocol === 'blob:' && source.origin === 'https://web.telegram.org';
       if (senderOrigin !== 'https://web.telegram.org' || !validSource ||
           !/^(video\/(mp4|webm|quicktime)|image\/(jpeg|png|webp|gif))$/.test(mediaType) ||
           encoded.length > Math.ceil(telegramMediaLimit / 3) * 4) {
@@ -209,12 +201,13 @@ async function uploadUrlToTelegram(payload: UploadResourcePayload, sender?: chro
     }
     const contentType = blob.type.split(';')[0].trim() || payload.mimeType || 'application/octet-stream';
     const ext = contentType.split('/')[1];
-    const filename = payload.filename || (encoded
+    const pageMedia = encoded || payload.telegramStream;
+    const filename = payload.filename || (pageMedia
       ? `telegram-${contentType.startsWith('video/') ? 'video' : 'photo'}-${new Date().toISOString().replace(/[:.]/g, '-')}.${ext === 'jpeg' ? 'jpg' : ext === 'quicktime' ? 'mov' : ext}`
       : extractFilenameFromUrl(payload.url, disposition, contentType));
 
     await stageUpload({id:taskId,name:filename,mime:contentType,folderId:payload.folderId ?? config.defaultFolderId,
-      sourceUrl:encoded ? sender?.url : payload.url,pageTitle:payload.pageTitle},blob);
+      sourceUrl:pageMedia ? sender?.url : payload.url,pageTitle:payload.pageTitle},blob);
     const saved=await runUpload(taskId,(progress,detail)=>broadcastTask({id:taskId,kind:'upload',name:filename,progress,detail,status:'running',updatedAt:Date.now()}));
     const chunks=saved.chunks;
     broadcastTask({

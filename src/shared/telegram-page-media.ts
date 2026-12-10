@@ -7,6 +7,65 @@ export function isTelegramVideoStream(url: URL) {
   return url.origin === 'https://web.telegram.org' && /^\/(k|a)\/(stream|progressive)\//.test(url.pathname);
 }
 
+export function isTelegramVideoSource(url: URL) {
+  return isTelegramVideoStream(url) || (url.protocol === 'blob:' && url.origin === 'https://web.telegram.org');
+}
+
+export type TelegramMediaRange =
+  | { ok: true; mimeType: string; data: string; next: number; total: number }
+  | { ok: false; error: string };
+
+// Runs in MAIN world: Telegram's service worker does not serve media to an
+// extension's isolated-world fetch. Bound each script result, not the video.
+export async function readTelegramMediaRange(url: string, offset: number): Promise<TelegramMediaRange> {
+  try {
+    const source = new URL(url);
+    const maxBytes = 1024 * 1024;
+    if (location.origin !== 'https://web.telegram.org' || source.origin !== location.origin ||
+        !(source.protocol === 'blob:' || /^\/(k|a)\/(stream|progressive)\//.test(source.pathname)) ||
+        !Number.isSafeInteger(offset) || offset < 0 ||
+        !Array.from(document.querySelectorAll('video')).some(player =>
+          player.currentSrc === url || player.src === url ||
+          Array.from(player.querySelectorAll('source')).some(item => item.src === url))) {
+      throw Error('视频地址已经变化，请回到视频上重新点击保存');
+    }
+    const response = await fetch(url, {
+      headers: { Range: offset === 0 ? 'bytes=0-0' : `bytes=${offset}-${offset + maxBytes - 1}` },
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!response.ok) throw Error(`Telegram 返回 HTTP ${response.status}，请确认视频可以播放后重试`);
+    const mimeType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() || '';
+    if (!/^video\/(mp4|webm|quicktime)$/.test(mimeType)) throw Error('Telegram 尚未返回可保存的原视频');
+    const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('content-range') || '');
+    if (response.status !== 206 || !match) throw Error('Telegram 未返回可验证的视频分段，请先播放后重试');
+    const start = Number(match[1]), end = Number(match[2]), total = Number(match[3]);
+    if (![start, end, total].every(Number.isSafeInteger) || start !== offset || end < start ||
+        end >= total || end - start + 1 > maxBytes) throw Error('Telegram 视频分段不连续或过大，请重试');
+    const reader = response.body?.getReader();
+    if (!reader) throw Error('Telegram 视频分段为空，请重试');
+    const bytes = new Uint8Array(end - start + 1);
+    let length = 0;
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (length + value.length > bytes.length) throw Error('Telegram 视频分段长度不符，请重试');
+        bytes.set(value, length);
+        length += value.length;
+      }
+    } finally { await reader.cancel().catch(() => {}); }
+    if (length !== bytes.length) throw Error('Telegram 视频分段不完整，请重试');
+    let data = '';
+    for (let i = 0; i < bytes.length; i += 24 * 1024) {
+      data += btoa(String.fromCharCode(...bytes.subarray(i, i + 24 * 1024)));
+    }
+    return { ok: true, mimeType, data, next: end + 1, total };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error && !['TypeError', 'TimeoutError'].includes(error.name)
+      ? error.message : 'Telegram 读取视频超时或连接失败，请确认视频可以播放后重试' };
+  }
+}
+
 // Chrome serializes this function when it runs in Telegram's page. Keep it self-contained.
 export async function readTelegramMedia(
   url: string,
@@ -32,7 +91,7 @@ export async function readTelegramMedia(
       }
       return { ok: true, mimeType, data };
     }
-    const limitError = `视频超过网页直存上限（${limit / 1024 / 1024} MiB），请用 Telegram 下载后上传到网盘`;
+    const limitError = `媒体超过当前读取上限（${limit / 1024 / 1024} MiB），请刷新页面后重试`;
     let offset = 0;
     let total = 0;
     let mediaType = '';
@@ -53,7 +112,7 @@ export async function readTelegramMedia(
       if (Number(response.headers.get('content-length')) > limit) throw new Error(limitError);
       if (response.status === 200 && offset === 0) {
         const blob = await response.blob();
-        if (!blob.size || blob.size > limit) throw new Error('文件大小不适合网页直存，请先下载再上传');
+        if (!blob.size || blob.size > limit) throw new Error('媒体大小无效或超过当前读取上限，请刷新页面后重试');
         return encode(blob, type);
       }
       const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('content-range') || '');
