@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import type { CloudFolderRecord } from '../../shared/types';
 import FileIcon from '../../shared/FileIcon.vue';
+import ToolbarIconButton from './ToolbarIconButton.vue';
 
 const props = defineProps<{
   visible: boolean;
@@ -176,7 +177,7 @@ function handleCreateInline() {
           <h3 class="modal-title">移动到</h3>
           <span class="move-count-pill">已选 {{ itemCount }} 项</span>
         </div>
-        <button type="button" class="ctl-btn" @click="emit('close')">关闭</button>
+        <ToolbarIconButton icon="close" label="关闭" @click="emit('close')" />
       </div>
 
       <div class="folder-tree-list" role="tree" aria-label="目标文件夹">

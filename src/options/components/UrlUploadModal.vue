@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import ToolbarIconButton from './ToolbarIconButton.vue';
 
 const props = defineProps<{
   visible: boolean;
@@ -44,7 +45,7 @@ function handleSubmit() {
     <div class="modal-card url-modal">
       <div class="modal-header">
         <h3 class="modal-title">通过链接上传到 TG 云盘</h3>
-        <button type="button" class="ctl-btn" @click="emit('close')">关闭</button>
+        <ToolbarIconButton icon="close" label="关闭" @click="emit('close')" />
       </div>
 
       <div class="form-row">

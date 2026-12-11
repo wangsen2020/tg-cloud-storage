@@ -4,6 +4,7 @@ import type { StorageProviderId, TgConfig } from '../../shared/types';
 import { saveConfig } from '../../storage/config';
 import { saveCloudAccount } from '../../storage/db';
 import { TelegramBotAdapter } from '../../storage/adapters/telegram';
+import ToolbarIconButton from './ToolbarIconButton.vue';
 
 const props = defineProps<{
   visible: boolean;
@@ -167,7 +168,7 @@ async function handleSaveTg() {
     <div class="modal-card account-modal">
       <div class="modal-header">
         <h3 class="modal-title">账号与云存储引擎绑定</h3>
-        <button type="button" class="ctl-btn" @click="emit('close')">关闭</button>
+        <ToolbarIconButton icon="close" label="关闭" @click="emit('close')" />
       </div>
 
       <div class="engine-layout">

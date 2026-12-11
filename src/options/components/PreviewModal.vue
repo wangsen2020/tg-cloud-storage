@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { formatBytes, type CloudFileRecord } from '../../shared/types';
 import LoadingSpinner from '../../shared/LoadingSpinner.vue';
+import ToolbarIconButton from './ToolbarIconButton.vue';
 
 const ExcelEditorPane = defineAsyncComponent(() => import('./ExcelEditorPane.vue'));
 const WordEditorPane = defineAsyncComponent(() => import('./WordEditorPane.vue'));
@@ -310,31 +311,26 @@ async function handleSaveClick() {
           <span v-if="dirty" class="meta-badge meta-dirty">未保存修改</span>
         </div>
         <div class="h-row">
-          <button
+          <ToolbarIconButton
             v-if="isEditableOffice && blob && !loading"
-            type="button"
-            class="ctl-btn ctl-btn-primary"
+            icon="save"
+            :label="saving ? '正在保存...' : '保存回云盘'"
+            primary
             :disabled="saving || !dirty"
             @click="handleSaveClick"
-          >
-            {{ saving ? '正在保存...' : '保存回云盘' }}
-          </button>
-          <button
-            type="button"
-            class="ctl-btn"
-            :class="{ 'ctl-btn-primary': !isEditableOffice }"
+          />
+          <ToolbarIconButton
+            icon="download"
+            label="下载到本地"
+            :primary="!isEditableOffice"
             @click="emit('download', file)"
-          >
-            下载到本地
-          </button>
-          <button
-            type="button"
-            class="ctl-btn"
+          />
+          <ToolbarIconButton
+            :icon="isFullscreen ? 'exitFullscreen' : 'fullscreen'"
+            :label="isFullscreen ? '还原窗口' : '全屏查看'"
             @click="isFullscreen = !isFullscreen"
-          >
-            {{ isFullscreen ? '还原窗口' : '全屏查看' }}
-          </button>
-          <button type="button" class="ctl-btn" @click="emit('close')">关闭</button>
+          />
+          <ToolbarIconButton icon="close" label="关闭" @click="emit('close')" />
         </div>
       </div>
 
@@ -411,10 +407,10 @@ async function handleSaveClick() {
               @pointercancel="handlePointerUp"
             />
             <div class="zoom-bar h-row" @dblclick.stop>
-              <button type="button" class="ctl-btn zoom-btn" title="缩小 (-)" @click="zoomOut">-</button>
+              <ToolbarIconButton icon="zoomOut" label="缩小 (-)" tip-placement="top" @click="zoomOut" />
               <span class="ctl-label zoom-percent">{{ zoomPercent }}</span>
-              <button type="button" class="ctl-btn zoom-btn" title="放大 (+)" @click="zoomIn">+</button>
-              <button type="button" class="ctl-btn zoom-btn" title="重置缩放 (0)" @click="resetZoom">1:1</button>
+              <ToolbarIconButton icon="zoomIn" label="放大 (+)" tip-placement="top" @click="zoomIn" />
+              <ToolbarIconButton icon="zoomReset" label="重置缩放 (0)" tip-placement="top" @click="resetZoom" />
             </div>
           </div>
           <video v-else-if="isVideo" :src="objectUrl" controls class="preview-media" />
