@@ -43,6 +43,7 @@ import ToolbarIconButton from './components/ToolbarIconButton.vue';
 import GridCover from './components/GridCover.vue';
 import { stageUpload, runUpload } from '../storage/uploads';
 import { db } from '../storage/db';
+import { appendLog } from '../storage/logger';
 import FileIcon from '../shared/FileIcon.vue';
 import LoadingSpinner from '../shared/LoadingSpinner.vue';
 import SettingsDrawer from './components/SettingsDrawer.vue';
@@ -85,7 +86,19 @@ const stats = ref<SummaryStats>(createEmptyStats());
 
 const keyword = ref('');
 const page = ref(1);
-const pageSize = 15;
+const pageSizeKey = 'tg-cloud-page-size';
+function preferredPageSize(): number {
+  try {
+    const val = Number(localStorage.getItem(pageSizeKey));
+    return [10, 15, 20, 50, 100].includes(val) ? val : 20;
+  } catch {
+    return 20;
+  }
+}
+const pageSize = ref(preferredPageSize());
+watch(pageSize, (val) => {
+  try { localStorage.setItem(pageSizeKey, String(val)); } catch { /* Storage may be unavailable. */ }
+}, { flush: 'sync' });
 const totalFiles = ref(0);
 const viewModeKey = 'tg-cloud-view-mode';
 function preferredViewMode(): 'list' | 'grid' {
@@ -151,7 +164,7 @@ const tasks = ref<TransferTask[]>([]);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const snapshotInputRef = ref<HTMLInputElement | null>(null);
 
-const totalPages = computed(() => Math.max(1, Math.ceil(totalFiles.value / pageSize)));
+const totalPages = computed(() => Math.max(1, Math.ceil(totalFiles.value / pageSize.value)));
 const isConfigured = computed(() => Boolean(config.value.botToken && config.value.chatId));
 const telegramAccountName = computed(
   () => config.value.accountName?.trim() || (config.value.chatId ? `TG (${config.value.chatId})` : '未绑定 Telegram')
@@ -176,6 +189,7 @@ let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
 function showNotice(ok: boolean, text: string) {
   notice.value = { ok, text };
+  void appendLog(ok ? 'exec' : 'error', ok ? 'info' : 'error', ok ? '操作' : '异常', text);
   if (noticeTimer) clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => {
     notice.value = null;
@@ -217,7 +231,7 @@ async function refreshView() {
         status: isTrash ? 'trashed' : 'active',
         keyword: keyword.value,
         page: page.value, before:keyword.value.trim()?undefined:pageStarts.get(page.value),
-        pageSize
+        pageSize: pageSize.value
       }),
       getSummaryCounts(),
       isAllRoot ? listFolders(currentFolderId.value) : Promise.resolve([]),
@@ -1168,7 +1182,50 @@ function openGuidePage() {
   }
 }
 
+const THEME_STORAGE_KEY = 'tg_cloud_theme_v1';
+const isDark = ref(false);
+
+function applyTheme(dark: boolean) {
+  isDark.value = dark;
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  }
+}
+
+async function loadSavedTheme() {
+  let saved: string | null = null;
+  try {
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      const res = await chrome.storage.local.get(THEME_STORAGE_KEY);
+      if (typeof res[THEME_STORAGE_KEY] === 'string') saved = res[THEME_STORAGE_KEY];
+    }
+  } catch {
+    // Fallback to localStorage below.
+  }
+  if (!saved && typeof localStorage !== 'undefined') {
+    saved = localStorage.getItem(THEME_STORAGE_KEY);
+  }
+  applyTheme(saved === 'dark');
+}
+
+async function toggleDarkMode() {
+  const next = !isDark.value;
+  applyTheme(next);
+  const value = next ? 'dark' : 'light';
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(THEME_STORAGE_KEY, value);
+    }
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      await chrome.storage.local.set({ [THEME_STORAGE_KEY]: value });
+    }
+  } catch {
+    // Ignore persistence failure.
+  }
+}
+
 onMounted(async () => {
+  await loadSavedTheme();
   for (const job of await db.jobs.toArray()) upsertTask({id:job.id,kind:'upload',name:job.name,status:'error',progress:0,error:job.sending!==null?'分片结果待核实':'可继续上传',updatedAt:Date.now()});
   if (typeof window !== 'undefined' && window.location.search.includes('onboarding=1')) {
     forceOnboarding.value = true;
@@ -1238,7 +1295,12 @@ onBeforeUnmount(() => {
         <ToolbarIconButton icon="onboarding" label="新手引导" @click="openOnboarding" />
         <ToolbarIconButton icon="guide" label="使用教程" @click="openGuidePage" />
         <ToolbarIconButton icon="import" label="导入索引" @click="triggerImportSnapshot" />
-        <ToolbarIconButton icon="settings" label="存储配置" primary @click="settingsOpen = true" />
+        <ToolbarIconButton icon="settings" label="存储配置" @click="settingsOpen = true" />
+        <ToolbarIconButton
+          :icon="isDark ? 'sun' : 'moon'"
+          :label="isDark ? '切换浅色模式' : '切换暗黑模式'"
+          @click="toggleDarkMode"
+        />
       </div>
     </header>
 
@@ -1400,30 +1462,26 @@ onBeforeUnmount(() => {
             </span>
           </div>
 
-          <div class="h-row">
-            <template v-if="selectedCount > 0">
-              <ToolbarIconButton
-                v-if="activeNav !== 'trash'"
-                icon="move"
-                label="移动到文件夹"
-                primary
-                @click="openMoveModal(selectedIds, selectedFolderIds)"
-              />
-              <ToolbarIconButton
-                v-if="activeNav !== 'trash' && selectedIds.length > 0"
-                icon="delete"
-                label="批量移入回收站"
-                danger
-                @click="handleBatchTrash"
-              />
-              <ToolbarIconButton
-                v-else-if="activeNav === 'trash' && selectedIds.length > 0"
-                icon="restore"
-                label="批量恢复"
-                primary
-                @click="handleBatchRestore"
-              />
-            </template>
+          <div v-if="selectedCount > 0" class="h-row sub-batch-actions">
+            <ToolbarIconButton
+              v-if="activeNav !== 'trash'"
+              icon="move"
+              label="移动到文件夹"
+              @click="openMoveModal(selectedIds, selectedFolderIds)"
+            />
+            <ToolbarIconButton
+              v-if="activeNav !== 'trash' && selectedIds.length > 0"
+              icon="delete"
+              label="批量移入回收站"
+              danger
+              @click="handleBatchTrash"
+            />
+            <ToolbarIconButton
+              v-else-if="activeNav === 'trash' && selectedIds.length > 0"
+              icon="restore"
+              label="批量恢复"
+              @click="handleBatchRestore"
+            />
           </div>
         </div>
 
@@ -1741,8 +1799,15 @@ onBeforeUnmount(() => {
     <AccountSettingsModal
       :visible="accountModalOpen"
       :config="config"
+      :stats="stats"
+      :page-size="pageSize"
+      :view-mode="viewMode"
       @close="accountModalOpen = false"
       @updated="(next) => (config = next)"
+      @export-snapshot="handleExportSnapshot"
+      @import-snapshot="triggerImportSnapshot"
+      @update-pagination="(p) => { pageSize = p.pageSize; viewMode = p.viewMode; page = 1; void refreshView(); }"
+      @notify="(n) => showNotice(n.ok, n.text)"
     />
 
     <UrlUploadModal
@@ -1842,14 +1907,14 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #f5f7fa;
+  background: var(--tg-shell-bg);
 }
 
 .top-header {
   min-height: 50px;
   padding: 10px 10px 0 10px;
-  background: #ffffff;
-  border-bottom: 1px solid #e5e7eb;
+  background: var(--tg-surface);
+  border-bottom: 1px solid var(--tg-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1881,7 +1946,7 @@ onBeforeUnmount(() => {
 .brand-name {
   font-size: 15px;
   font-weight: 700;
-  color: #111827;
+  color: var(--tg-text-strong);
 }
 
 .version-pill {
@@ -1931,8 +1996,8 @@ onBeforeUnmount(() => {
 .sidebar {
   width: 210px;
   flex-shrink: 0;
-  background: #ffffff;
-  border-right: 1px solid #e5e7eb;
+  background: var(--tg-surface);
+  border-right: 1px solid var(--tg-border);
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -1958,24 +2023,24 @@ onBeforeUnmount(() => {
 }
 
 .nav-item:hover {
-  background: #f3f4f6;
+  background: var(--tg-hover);
   border-color: transparent;
 }
 
 .nav-active {
-  background: #e0f2fe !important;
-  color: #0284c7 !important;
+  background: var(--tg-active-bg) !important;
+  color: var(--tg-active-text) !important;
   font-weight: 600;
 }
 
 .nav-count {
   font-size: 11px;
-  color: #6b7280;
+  color: var(--tg-text-muted);
 }
 
 .pool-card {
-  background: #f8fafc;
-  border: 1px solid #e5e7eb;
+  background: var(--tg-surface-subtle);
+  border: 1px solid var(--tg-border);
   border-radius: 8px;
   padding: 10px;
   margin-top: 10px;
@@ -2014,7 +2079,7 @@ onBeforeUnmount(() => {
 
 .account-name {
   font-weight: 600;
-  color: #111827;
+  color: var(--tg-text-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2081,7 +2146,7 @@ onBeforeUnmount(() => {
   padding: 10px;
   display: flex;
   flex-direction: column;
-  background: #ffffff;
+  background: var(--tg-surface);
   position: relative;
   overflow: hidden;
 }
@@ -2126,12 +2191,12 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 8px 14px;
   border-radius: 8px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  background: var(--tg-surface);
+  border: 1px solid var(--tg-border);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
   font-size: 13px;
   font-weight: 500;
-  color: #111827;
+  color: var(--tg-text-strong);
   pointer-events: none;
   max-width: min(520px, 90vw);
 }
@@ -2185,11 +2250,18 @@ onBeforeUnmount(() => {
 .sub-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
+  flex-wrap: wrap;
   padding-bottom: 10px;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--tg-border);
   margin-bottom: 10px;
   min-height: 40px;
+}
+
+.sub-batch-actions {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--tg-border);
 }
 
 .grid-head {
@@ -2197,9 +2269,9 @@ onBeforeUnmount(() => {
   align-items: center;
   height: 34px;
   padding: 0 10px;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid var(--tg-border-subtle);
   margin-bottom: 10px;
-  background: #f9fafb;
+  background: var(--tg-surface-head);
   border-radius: 6px;
 }
 
@@ -2208,7 +2280,7 @@ onBeforeUnmount(() => {
   align-items: center;
   cursor: pointer;
   font-size: 12px;
-  color: #374151;
+  color: var(--tg-text);
 }
 
 .grid-select-all input {
@@ -2218,7 +2290,7 @@ onBeforeUnmount(() => {
 .grid-selected-meta {
   margin-left: 12px;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--tg-text-muted);
 }
 
 .breadcrumb-row {
@@ -2284,28 +2356,28 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   padding: 8px 10px;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid var(--tg-border-subtle);
 }
 
 .table-row:hover {
-  background: #f8fafc;
+  background: var(--tg-surface-subtle);
 }
 
 .table-row.row-selected {
-  background: #f0f9ff;
+  background: var(--tg-active-bg);
 }
 
 .folder-drop-target {
-  background: #e0f2fe !important;
+  background: var(--tg-active-bg) !important;
   outline: 2px dashed #06a7ff;
   outline-offset: -2px;
 }
 
 .table-head {
-  background: #f9fafb;
+  background: var(--tg-surface-head);
   font-weight: 600;
-  color: #4b5563;
-  border-bottom: 1px solid #e5e7eb;
+  color: var(--tg-text-label);
+  border-bottom: 1px solid var(--tg-border);
 }
 
 .col-check {
@@ -2400,19 +2472,19 @@ onBeforeUnmount(() => {
 .col-size {
   width: 90px;
   flex-shrink: 0;
-  color: #6b7280;
+  color: var(--tg-text-muted);
 }
 
 .col-type {
   width: 72px;
   flex-shrink: 0;
-  color: #6b7280;
+  color: var(--tg-text-muted);
 }
 
 .col-time {
   width: 130px;
   flex-shrink: 0;
-  color: #6b7280;
+  color: var(--tg-text-muted);
 }
 
 .col-ops {
@@ -2439,18 +2511,18 @@ onBeforeUnmount(() => {
 .grid-card {
   position: relative;
   width: 210px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--tg-border);
   border-radius: 8px;
   padding: 10px;
   margin: 0 10px 10px 0;
-  background: #ffffff;
+  background: var(--tg-surface);
   display: flex;
   flex-direction: column;
 }
 
 .grid-card.grid-card-selected {
   border-color: #06a7ff;
-  background: #f0f9ff;
+  background: var(--tg-active-bg);
 }
 
 .grid-check-wrap {
@@ -2464,8 +2536,8 @@ onBeforeUnmount(() => {
   width: 22px;
   height: 22px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid #d1d5db;
+  background: var(--tg-surface);
+  border: 1px solid var(--tg-border-strong);
   cursor: pointer;
 }
 
@@ -2537,7 +2609,7 @@ onBeforeUnmount(() => {
 
 .grid-title {
   font-weight: 600;
-  color: #111827;
+  color: var(--tg-text-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2547,7 +2619,7 @@ onBeforeUnmount(() => {
 
 .grid-sub {
   font-size: 11px;
-  color: #6b7280;
+  color: var(--tg-text-muted);
   margin-bottom: 10px;
 }
 
