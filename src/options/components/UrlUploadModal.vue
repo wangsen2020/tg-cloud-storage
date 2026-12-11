@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { ElInput } from 'element-plus';
 import ToolbarIconButton from './ToolbarIconButton.vue';
 
 const props = defineProps<{
@@ -50,22 +51,22 @@ function handleSubmit() {
 
       <div class="form-row">
         <label class="ctl-label form-label" for="url-upload-link">资源 URL</label>
-        <input
+        <el-input
           id="url-upload-link"
           v-model="urlInput"
-          type="text"
-          class="ctl-input form-control"
+          clearable
+          class="form-control"
           placeholder="https://example.com/paper.pdf 或图片/视频直链"
         />
       </div>
 
       <div class="form-row">
         <label class="ctl-label form-label" for="url-upload-name">自定义文件名</label>
-        <input
+        <el-input
           id="url-upload-name"
           v-model="nameInput"
-          type="text"
-          class="ctl-input form-control"
+          clearable
+          class="form-control"
           placeholder="可选，留空自动识别"
         />
       </div>

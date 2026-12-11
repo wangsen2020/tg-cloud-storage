@@ -1,6 +1,6 @@
 {
   "name": "tg-cloud-storage",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "type": "module",
   "description": "Free unlimited Telegram & multi-cloud browser drive extension with one-click web image/video/document sniffing and upload.",
@@ -19,6 +19,7 @@
     "dexie": "^4.0.10",
     "docx-preview": "^0.4.1",
     "dompurify": "^3.5.1",
+    "element-plus": "^2.14.9",
     "exceljs": "^4.4.0",
     "jszip": "^3.10.2",
     "ldrs": "^1.1.9",
