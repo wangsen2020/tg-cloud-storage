@@ -4,7 +4,7 @@ import Spreadsheet from 'x-data-spreadsheet';
 import 'x-data-spreadsheet/dist/xspreadsheet.css';
 import {
   exportSpreadsheetBlob,
-  parseExcelToSpreadsheetData,
+  parseSpreadsheetFile,
   type SpreadsheetSheetData
 } from '../utils/excel-bridge';
 
@@ -26,7 +26,7 @@ async function initSpreadsheet(nextBlob: Blob) {
   if (!containerRef.value) return;
   try {
     const buf = await nextBlob.arrayBuffer();
-    const sheets = parseExcelToSpreadsheetData(buf);
+    const sheets = await parseSpreadsheetFile(buf, props.filename);
 
     containerRef.value.innerHTML = '';
     const rect = containerRef.value.getBoundingClientRect();
