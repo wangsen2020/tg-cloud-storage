@@ -1160,7 +1160,7 @@ function handleOnboardingComplete() {
   forceOnboarding.value = false;
   wizardSkipped.value = true;
   clearOnboardingQuery();
-  showNotice(true, '配置完成，欢迎使用 TG Cloud Drive！');
+  showNotice(true, '配置完成，欢迎使用 TGCloud！');
   void refreshView();
 }
 
@@ -1256,7 +1256,7 @@ onBeforeUnmount(() => {
     <header class="top-header">
       <div class="h-row">
         <div class="brand-logo">TG</div>
-        <span class="brand-name">TG Cloud Drive</span>
+        <span class="brand-name">TGCloud</span>
         <span class="version-pill">v{{ APP_VERSION }}</span>
         <div class="h-row top-nav-bar">
           <ToolbarIconButton

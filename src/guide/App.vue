@@ -66,7 +66,7 @@ function jumpTo(id: string) {
     <header class="guide-header">
       <div class="h-row">
         <div class="brand-logo">TG</div>
-        <span class="brand-name">TG Cloud Drive 手动配置完全教程</span>
+        <span class="brand-name">TGCloud 手动配置完全教程</span>
         <span class="version-pill">v{{ APP_VERSION }}</span>
       </div>
 
