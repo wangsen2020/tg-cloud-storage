@@ -315,14 +315,12 @@ async function handleSaveClick() {
             v-if="isEditableOffice && blob && !loading"
             icon="save"
             :label="saving ? '正在保存...' : '保存回云盘'"
-            primary
             :disabled="saving || !dirty"
             @click="handleSaveClick"
           />
           <ToolbarIconButton
             icon="download"
             label="下载到本地"
-            :primary="!isEditableOffice"
             @click="emit('download', file)"
           />
           <ToolbarIconButton
