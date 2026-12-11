@@ -34,6 +34,7 @@ import {
   trashFile
 } from '../storage/db';
 import { TelegramBotAdapter } from '../storage/adapters/telegram';
+import { resolveFileIconVariant } from '../shared/file-icon';
 import ToolbarIconButton from './components/ToolbarIconButton.vue';
 import GridCover from './components/GridCover.vue';
 import { stageUpload, runUpload } from '../storage/uploads';
@@ -973,10 +974,8 @@ onBeforeUnmount(() => {
               <div class="col-type">文件夹</div>
               <div class="col-time">{{ formatDateTime(folder.updatedAt) }}</div>
               <div class="col-ops h-row">
-                <button type="button" class="ctl-btn" @click="openFolder(folder.id!)">打开</button>
-                <button type="button" class="ctl-btn" @click="handleRenameFolder(folder)">
-                  重命名
-                </button>
+                <ToolbarIconButton icon="open" label="打开" @click="openFolder(folder.id!)" />
+                <ToolbarIconButton icon="rename" label="重命名" @click="handleRenameFolder(folder)" />
               </div>
             </div>
 
@@ -994,7 +993,13 @@ onBeforeUnmount(() => {
                 />
               </div>
               <div class="col-name clickable-name" @click="handlePreview(file)">
-                <FileIcon :kind="file.category" :size="20" class="row-icon" />
+                <FileIcon
+                  :kind="file.category"
+                  :filename="file.name"
+                  :mime-type="file.mimeType"
+                  :size="20"
+                  class="row-icon"
+                />
                 <span class="name-text" :title="file.name">{{ file.name }}</span>
                 <span v-if="file.chunks.length > 1" class="chunk-tag">
                   {{ file.chunks.length }}片
@@ -1005,36 +1010,26 @@ onBeforeUnmount(() => {
               <div class="col-time">{{ formatDateTime(file.createdAt) }}</div>
               <div class="col-ops h-row">
                 <template v-if="activeNav !== 'trash'">
-                  <button type="button" class="ctl-btn" @click="handlePreview(file)">预览</button>
-                  <button type="button" class="ctl-btn" @click="handleDownload(file)">下载</button>
-                  <button type="button" class="ctl-btn" @click="handleRenameFile(file)">
-                    重命名
-                  </button>
-                  <button
-                    type="button"
-                    class="ctl-btn ctl-btn-danger"
-                    @click="handleTrashFile(file)"
-                  >
-                    删除
-                  </button>
+                  <ToolbarIconButton icon="preview" label="预览" @click="handlePreview(file)" />
+                  <ToolbarIconButton icon="download" label="下载" @click="handleDownload(file)" />
+                  <ToolbarIconButton icon="rename" label="重命名" @click="handleRenameFile(file)" />
+                  <ToolbarIconButton icon="delete" label="删除" danger @click="handleTrashFile(file)" />
                 </template>
                 <template v-else>
-                  <button
-                    type="button"
-                    class="ctl-btn ctl-btn-primary"
+                  <ToolbarIconButton
+                    icon="restore"
+                    label="恢复"
+                    primary
                     :disabled="deleting"
                     @click="handleRestoreFile(file)"
-                  >
-                    恢复
-                  </button>
-                  <button
-                    type="button"
-                    class="ctl-btn ctl-btn-danger"
+                  />
+                  <ToolbarIconButton
+                    icon="purge"
+                    label="彻底删除"
+                    danger
                     :disabled="deleting"
                     @click="handleHardDelete(file)"
-                  >
-                    彻底删除
-                  </button>
+                  />
                 </template>
               </div>
             </div>
@@ -1055,10 +1050,8 @@ onBeforeUnmount(() => {
               </div>
               <div class="grid-sub">文件夹</div>
               <div class="h-row grid-actions">
-                <button type="button" class="ctl-btn" @click="openFolder(folder.id!)">打开</button>
-                <button type="button" class="ctl-btn" @click="handleRenameFolder(folder)">
-                  改名
-                </button>
+                <ToolbarIconButton icon="open" label="打开" @click="openFolder(folder.id!)" />
+                <ToolbarIconButton icon="rename" label="重命名" @click="handleRenameFolder(folder)" />
               </div>
             </div>
 
@@ -1069,7 +1062,7 @@ onBeforeUnmount(() => {
             >
               <div
                 class="grid-icon-box"
-                :class="`type-${file.category}`"
+                :class="[`type-${file.category}`, `fmt-${resolveFileIconVariant(file.category, file.name, file.mimeType)}`]"
                 @click="handlePreview(file)"
               >
                 <GridCover :file="file" />
@@ -1079,40 +1072,28 @@ onBeforeUnmount(() => {
               </div>
               <div class="grid-sub">{{ formatBytes(file.size) }}</div>
               <div class="h-row grid-actions">
-                <button
-                  v-if="activeNav !== 'trash'"
-                  type="button"
-                  class="ctl-btn"
-                  @click="handleDownload(file)"
-                >
-                  下载
-                </button>
-                <button
-                  v-if="activeNav !== 'trash'"
-                  type="button"
-                  class="ctl-btn ctl-btn-danger"
-                  @click="handleTrashFile(file)"
-                >
-                  删除
-                </button>
-                <button
-                  v-else
-                  type="button"
-                  class="ctl-btn ctl-btn-primary"
-                  :disabled="deleting"
-                  @click="handleRestoreFile(file)"
-                >
-                  恢复
-                </button>
-                <button
-                  v-if="activeNav === 'trash'"
-                  type="button"
-                  class="ctl-btn ctl-btn-danger"
-                  :disabled="deleting"
-                  @click="handleHardDelete(file)"
-                >
-                  彻底删除
-                </button>
+                <template v-if="activeNav !== 'trash'">
+                  <ToolbarIconButton icon="preview" label="预览" @click="handlePreview(file)" />
+                  <ToolbarIconButton icon="download" label="下载" @click="handleDownload(file)" />
+                  <ToolbarIconButton icon="rename" label="重命名" @click="handleRenameFile(file)" />
+                  <ToolbarIconButton icon="delete" label="删除" danger @click="handleTrashFile(file)" />
+                </template>
+                <template v-else>
+                  <ToolbarIconButton
+                    icon="restore"
+                    label="恢复"
+                    primary
+                    :disabled="deleting"
+                    @click="handleRestoreFile(file)"
+                  />
+                  <ToolbarIconButton
+                    icon="purge"
+                    label="彻底删除"
+                    danger
+                    :disabled="deleting"
+                    @click="handleHardDelete(file)"
+                  />
+                </template>
               </div>
             </div>
           </div>
@@ -1620,7 +1601,10 @@ onBeforeUnmount(() => {
 }
 
 .col-ops {
+  width: 150px;
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
   justify-content: flex-end;
 }
 
@@ -1676,6 +1660,34 @@ onBeforeUnmount(() => {
 .grid-icon-box.type-document {
   background: #dbeafe;
   color: #1d4ed8;
+}
+
+.grid-icon-box.fmt-excel {
+  background: #f0fdf4;
+}
+
+.grid-icon-box.fmt-word {
+  background: #eff6ff;
+}
+
+.grid-icon-box.fmt-pdf {
+  background: #fef2f2;
+}
+
+.grid-icon-box.fmt-markdown {
+  background: #f5f3ff;
+}
+
+.grid-icon-box.fmt-text {
+  background: #f0fdfa;
+}
+
+.grid-icon-box.fmt-ppt {
+  background: #fff7ed;
+}
+
+.grid-icon-box.fmt-archive {
+  background: #fffbeb;
 }
 
 .grid-title {
