@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "TGCloud - 免费 Telegram 聚合云盘",
+  "name": "__MSG_extName__",
   "short_name": "TGCloud",
-  "version": "0.9.2",
-  "description": "将 Telegram 变成免费无限私人云盘，一键嗅探并上传网页图片、视频与文档。",
+  "version": "0.9.3",
+  "default_locale": "en",
+  "description": "__MSG_extDesc__",
   "permissions": [
     "storage",
     "offscreen",
@@ -26,7 +27,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "TGCloud - 网页资源嗅探与上传",
+    "default_title": "__MSG_extActionTitle__",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
