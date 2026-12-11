@@ -4,6 +4,8 @@ import { formatBytes, type CloudFileRecord } from '../../shared/types';
 
 const ExcelEditorPane = defineAsyncComponent(() => import('./ExcelEditorPane.vue'));
 const WordEditorPane = defineAsyncComponent(() => import('./WordEditorPane.vue'));
+const MarkdownPane = defineAsyncComponent(() => import('./MarkdownPane.vue'));
+const TextEditorPane = defineAsyncComponent(() => import('./TextEditorPane.vue'));
 
 const props = defineProps<{
   file: CloudFileRecord | null;
@@ -23,10 +25,13 @@ const objectUrl = ref<string | null>(null);
 const textContent = ref<string>('');
 const editorError = ref<string | null>(null);
 const dirty = ref(false);
+const isFullscreen = ref(false);
 const excelPaneRef = ref<{ exportBlob: () => { blob: Blob; mimeType: string } } | null>(null);
 const wordPaneRef = ref<{
   exportBlob: () => Promise<{ blob: Blob; mimeType: string }>;
 } | null>(null);
+const markdownPaneRef = ref<{ exportBlob: () => { blob: Blob; mimeType: string } } | null>(null);
+const textPaneRef = ref<{ exportBlob: () => { blob: Blob; mimeType: string } } | null>(null);
 
 function revokeCurrentUrl() {
   if (objectUrl.value) {
@@ -53,14 +58,43 @@ const isWord = computed(
     lowerMime.value === 'application/msword'
 );
 
+const isMarkdown = computed(
+  () => /\.(md|markdown)$/i.test(lowerName.value) || lowerMime.value === 'text/markdown'
+);
+
+const isPlainText = computed(
+  () =>
+    !isExcel.value &&
+    !isWord.value &&
+    !isMarkdown.value &&
+    !isPdf.value &&
+    (lowerMime.value.startsWith('text/') ||
+      lowerMime.value.includes('json') ||
+      lowerMime.value.includes('xml') ||
+      /\.(txt|log|json|xml|yaml|yml|ini|conf)$/i.test(lowerName.value))
+);
+
 const isLegacyDoc = computed(() => lowerName.value.endsWith('.doc'));
-const isEditableOffice = computed(() => isExcel.value || (isWord.value && !isLegacyDoc.value));
+const isEditableOffice = computed(
+  () =>
+    isExcel.value ||
+    isMarkdown.value ||
+    isPlainText.value ||
+    (isWord.value && !isLegacyDoc.value)
+);
 
 const isImage = computed(() => props.file?.category === 'image');
 const isVideo = computed(() => props.file?.category === 'video');
 const isAudio = computed(() => props.file?.category === 'audio');
 const isPdf = computed(
   () => lowerMime.value.includes('pdf') || lowerName.value.endsWith('.pdf')
+);
+
+watch(
+  () => props.file?.id,
+  () => {
+    isFullscreen.value = false;
+  }
 );
 
 watch(
@@ -72,16 +106,6 @@ watch(
     dirty.value = false;
     if (!nextBlob) return;
     objectUrl.value = URL.createObjectURL(nextBlob);
-    if (isExcel.value || isWord.value || isPdf.value) return;
-    const mime = (props.file?.mimeType || nextBlob.type || '').toLowerCase();
-    if (
-      mime.startsWith('text/') ||
-      mime.includes('json') ||
-      props.file?.name.match(/\.(txt|md|json|log)$/i)
-    ) {
-      const slice = nextBlob.slice(0, 256 * 1024);
-      textContent.value = await slice.text();
-    }
   },
   { immediate: true }
 );
@@ -104,6 +128,18 @@ async function handleSaveClick() {
       const { blob, mimeType } = await wordPaneRef.value.exportBlob();
       emit('save-edited', { file: props.file, blob, mimeType });
       dirty.value = false;
+      return;
+    }
+    if (isMarkdown.value && markdownPaneRef.value) {
+      const { blob, mimeType } = markdownPaneRef.value.exportBlob();
+      emit('save-edited', { file: props.file, blob, mimeType });
+      dirty.value = false;
+      return;
+    }
+    if (isPlainText.value && textPaneRef.value) {
+      const { blob, mimeType } = textPaneRef.value.exportBlob();
+      emit('save-edited', { file: props.file, blob, mimeType });
+      dirty.value = false;
     }
   } catch (err) {
     editorError.value = err instanceof Error ? err.message : '导出文档失败';
@@ -113,7 +149,13 @@ async function handleSaveClick() {
 
 <template>
   <div v-if="file" class="modal-mask" @click.self="emit('close')">
-    <div class="modal-card preview-card" :class="{ 'preview-office': isExcel || isWord || isPdf }">
+    <div
+      class="modal-card preview-card"
+      :class="{
+        'preview-office': isExcel || isWord || isMarkdown || isPlainText || isPdf,
+        'preview-fullscreen': isFullscreen
+      }"
+    >
       <div class="modal-header">
         <div class="h-row preview-title-wrap">
           <h3 class="modal-title preview-name" :title="file.name">{{ file.name }}</h3>
@@ -138,6 +180,13 @@ async function handleSaveClick() {
           >
             下载到本地
           </button>
+          <button
+            type="button"
+            class="ctl-btn"
+            @click="isFullscreen = !isFullscreen"
+          >
+            {{ isFullscreen ? '还原窗口' : '全屏查看' }}
+          </button>
           <button type="button" class="ctl-btn" @click="emit('close')">关闭</button>
         </div>
       </div>
@@ -159,6 +208,22 @@ async function handleSaveClick() {
           <WordEditorPane
             v-else-if="isWord"
             ref="wordPaneRef"
+            :blob="blob"
+            :filename="file.name"
+            @dirty="dirty = true"
+            @error="(msg) => (editorError = msg)"
+          />
+          <MarkdownPane
+            v-else-if="isMarkdown"
+            ref="markdownPaneRef"
+            :blob="blob"
+            :filename="file.name"
+            @dirty="dirty = true"
+            @error="(msg) => (editorError = msg)"
+          />
+          <TextEditorPane
+            v-else-if="isPlainText"
+            ref="textPaneRef"
             :blob="blob"
             :filename="file.name"
             @dirty="dirty = true"
@@ -187,6 +252,27 @@ async function handleSaveClick() {
 
 .preview-card.preview-office {
   width: min(1120px, 94vw);
+  height: 86vh;
+}
+
+.preview-card.preview-fullscreen {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  border-radius: 0;
+}
+
+.preview-card.preview-fullscreen .preview-body {
+  max-height: none;
+}
+
+.preview-card.preview-fullscreen .preview-media {
+  max-height: calc(100vh - 100px);
+}
+
+.preview-card.preview-fullscreen .preview-frame {
+  height: 100%;
 }
 
 .preview-title-wrap {
@@ -233,10 +319,11 @@ async function handleSaveClick() {
 .preview-body {
   flex: 1;
   min-height: 360px;
-  max-height: 74vh;
+  height: 68vh;
+  max-height: 76vh;
   overflow: auto;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
   background: #f8fafc;
   border-radius: 8px;
@@ -246,6 +333,7 @@ async function handleSaveClick() {
 .preview-media {
   max-width: 100%;
   max-height: 68vh;
+  align-self: center;
   border-radius: 6px;
 }
 
