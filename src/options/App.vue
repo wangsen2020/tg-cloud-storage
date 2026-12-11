@@ -29,6 +29,7 @@ import {
   queryFiles,
   renameFile,
   renameFolder,
+  replaceFileChunks,
   restoreFile,
   trashFile
 } from '../storage/db';
@@ -101,6 +102,7 @@ const wizardSkipped = ref(false);
 const previewFile = ref<CloudFileRecord | null>(null);
 const previewBlob = ref<Blob | null>(null);
 const previewLoading = ref(false);
+const previewSaving = ref(false);
 const previewError = ref<string | null>(null);
 
 const tasks = ref<TransferTask[]>([]);
@@ -389,6 +391,88 @@ async function handlePreview(file: CloudFileRecord) {
     previewError.value = err instanceof Error ? err.message : '拉取文件分片失败';
   } finally {
     previewLoading.value = false;
+  }
+}
+
+async function handleSaveEditedFile(payload: {
+  file: CloudFileRecord;
+  blob: Blob;
+  mimeType: string;
+}) {
+  if (!payload.file.id) return;
+  const taskId = `save_${payload.file.id}_${Date.now()}`;
+  previewSaving.value = true;
+  upsertTask({
+    id: taskId,
+    kind: 'upload',
+    name: payload.file.name,
+    progress: 0,
+    status: 'running',
+    detail: '正在保存修改到 Telegram',
+    updatedAt: Date.now()
+  });
+
+  try {
+    const adapter = new TelegramBotAdapter(config.value);
+    const oldChunks = payload.file.chunks || [];
+    const newChunks = await adapter.uploadBlob(
+      payload.blob,
+      payload.file.name,
+      payload.mimeType,
+      (percent, detail) => {
+        upsertTask({
+          id: taskId,
+          kind: 'upload',
+          name: payload.file.name,
+          progress: percent,
+          status: 'running',
+          detail,
+          updatedAt: Date.now()
+        });
+      }
+    );
+
+    const updated = await replaceFileChunks(
+      payload.file.id,
+      newChunks,
+      payload.blob.size,
+      payload.mimeType
+    );
+
+    if (oldChunks.length > 0) {
+      await adapter.deleteChunks(oldChunks).catch(() => {});
+    }
+
+    if (updated && previewFile.value?.id === payload.file.id) {
+      previewFile.value = updated;
+      previewBlob.value = payload.blob;
+    }
+
+    upsertTask({
+      id: taskId,
+      kind: 'upload',
+      name: payload.file.name,
+      progress: 100,
+      status: 'done',
+      detail: '文档已更新至 Telegram 云盘',
+      updatedAt: Date.now()
+    });
+    showNotice(true, `已保存「${payload.file.name}」到 Telegram 云盘`);
+    await refreshView();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '保存文档失败';
+    upsertTask({
+      id: taskId,
+      kind: 'upload',
+      name: payload.file.name,
+      progress: 0,
+      status: 'error',
+      error: msg,
+      updatedAt: Date.now()
+    });
+    showNotice(false, msg);
+  } finally {
+    previewSaving.value = false;
   }
 }
 
@@ -1072,9 +1156,11 @@ onBeforeUnmount(() => {
       :file="previewFile"
       :blob="previewBlob"
       :loading="previewLoading"
+      :saving="previewSaving"
       :error="previewError"
       @close="previewFile = null"
       @download="handleDownload"
+      @save-edited="handleSaveEditedFile"
     />
 
     <TransferToast @pause="id => db.jobs.update(id,{paused:true})" @resume="resumeUpload" :tasks="tasks" @dismiss="dismissTask" />
