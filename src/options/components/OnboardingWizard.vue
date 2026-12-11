@@ -371,7 +371,7 @@ onMounted(() => {
       <!-- Header -->
       <div class="wizard-head">
         <div class="wizard-title-col">
-          <h2 class="wizard-title">欢迎使用 TG Cloud Drive — 一键接入免费无限私人云盘</h2>
+          <h2 class="wizard-title">欢迎使用 TGCloud — 一键接入免费无限私人云盘</h2>
           <div class="wizard-sub">
             所有凭证与文件只存在于你的浏览器与你自己的 Telegram 私有频道，不经过任何第三方服务器。
           </div>
