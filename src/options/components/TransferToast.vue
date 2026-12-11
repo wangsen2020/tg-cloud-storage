@@ -1,25 +1,111 @@
 <script setup lang="ts">
+import { onBeforeUnmount, reactive, watch } from 'vue';
 import type { TransferTask } from '../../shared/types';
 
-defineProps<{
+const AUTO_DISMISS_MS = 2800;
+
+const props = defineProps<{
   tasks: TransferTask[];
 }>();
 
 const emit = defineEmits<{
-  (e:'pause'|'resume',id:string):void;
+  (e: 'pause' | 'resume', id: string): void;
   (e: 'dismiss', id: string): void;
 }>();
+
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const pausedHover = reactive<Record<string, boolean>>({});
+
+function clearTimer(id: string) {
+  const handle = timers.get(id);
+  if (handle !== undefined) {
+    clearTimeout(handle);
+    timers.delete(id);
+  }
+}
+
+function scheduleAutoDismiss(id: string) {
+  clearTimer(id);
+  const handle = setTimeout(() => {
+    timers.delete(id);
+    delete pausedHover[id];
+    emit('dismiss', id);
+  }, AUTO_DISMISS_MS);
+  timers.set(id, handle);
+}
+
+watch(
+  () => props.tasks.map((t) => `${t.id}:${t.status}`),
+  () => {
+    const activeIds = new Set(props.tasks.map((t) => t.id));
+    for (const id of Array.from(timers.keys())) {
+      if (!activeIds.has(id)) {
+        clearTimer(id);
+        delete pausedHover[id];
+      }
+    }
+    for (const task of props.tasks) {
+      if (task.status === 'done') {
+        if (!timers.has(task.id) && !pausedHover[task.id]) {
+          scheduleAutoDismiss(task.id);
+        }
+      } else {
+        clearTimer(task.id);
+      }
+    }
+  },
+  { immediate: true }
+);
+
+function handleMouseEnter(task: TransferTask) {
+  if (task.status !== 'done') return;
+  pausedHover[task.id] = true;
+  clearTimer(task.id);
+}
+
+function handleMouseLeave(task: TransferTask) {
+  if (task.status !== 'done') return;
+  pausedHover[task.id] = false;
+  scheduleAutoDismiss(task.id);
+}
+
+onBeforeUnmount(() => {
+  for (const id of Array.from(timers.keys())) {
+    clearTimer(id);
+  }
+});
 </script>
 
 <template>
-  <div v-if="tasks.length > 0" class="toast-stack">
-    <div v-for="task in tasks" :key="task.id" class="toast-card">
+  <TransitionGroup name="toast-fade" tag="div" class="toast-stack">
+    <div
+      v-for="task in tasks"
+      :key="task.id"
+      class="toast-card"
+      :class="{ 'toast-done': task.status === 'done', 'toast-paused': pausedHover[task.id] }"
+      @mouseenter="handleMouseEnter(task)"
+      @mouseleave="handleMouseLeave(task)"
+    >
       <div class="toast-head">
         <span class="toast-name" :title="task.name">
           {{ task.kind === 'upload' ? '上传' : '下载' }} · {{ task.name }}
         </span>
-        <button v-if="task.kind==='upload' && task.status!=='done'" type="button" class="ctl-btn" :title="task.status==='error'?'继续上传':'当前分片完成后暂停'" :aria-label="task.status==='error'?'继续上传':'暂停上传'" @click="emit(task.status==='error'?'resume':'pause',task.id)">{{task.status==='error'?'▶':'Ⅱ'}}</button>
-        <button type="button" class="ctl-btn toast-close"  @click="emit('dismiss', task.id)">
+        <button
+          v-if="task.kind === 'upload' && task.status !== 'done'"
+          type="button"
+          class="ctl-btn toast-action-btn"
+          :title="task.status === 'error' ? '继续上传' : '当前分片完成后暂停'"
+          :aria-label="task.status === 'error' ? '继续上传' : '暂停上传'"
+          @click="emit(task.status === 'error' ? 'resume' : 'pause', task.id)"
+        >
+          {{ task.status === 'error' ? '▶' : 'Ⅱ' }}
+        </button>
+        <button
+          type="button"
+          class="ctl-btn toast-close"
+          aria-label="关闭通知"
+          @click="emit('dismiss', task.id)"
+        >
           ×
         </button>
       </div>
@@ -38,8 +124,11 @@ const emit = defineEmits<{
         <span v-else>{{ task.detail || `${task.progress}%` }}</span>
         <span>{{ task.progress }}%</span>
       </div>
+      <div v-if="task.status === 'done'" class="countdown-track" aria-hidden="true">
+        <div class="countdown-fill" />
+      </div>
     </div>
-  </div>
+  </TransitionGroup>
 </template>
 
 <style scoped>
@@ -51,15 +140,19 @@ const emit = defineEmits<{
   z-index: 900;
   display: flex;
   flex-direction: column;
+  pointer-events: none;
 }
 
 .toast-card {
+  position: relative;
+  overflow: hidden;
   background: #ffffff;
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
   padding: 10px;
   margin-bottom: 10px;
+  pointer-events: auto;
 }
 
 .toast-card:last-child {
@@ -80,6 +173,11 @@ const emit = defineEmits<{
   white-space: nowrap;
   flex: 1;
   margin-right: 10px;
+}
+
+.toast-action-btn {
+  margin-right: 10px;
+  padding: 0 8px;
 }
 
 .toast-close {
@@ -122,5 +220,46 @@ const emit = defineEmits<{
   text-overflow: ellipsis;
   white-space: nowrap;
   margin-right: 10px;
+}
+
+.countdown-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(16, 185, 129, 0.15);
+}
+
+.countdown-fill {
+  height: 100%;
+  width: 100%;
+  background: #10b981;
+  transform-origin: left center;
+  animation: toast-countdown 2.8s linear forwards;
+}
+
+.toast-paused .countdown-fill {
+  animation-play-state: paused;
+}
+
+@keyframes toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.toast-fade-enter-active,
+.toast-fade-leave-active {
+  transition: opacity 0.32s ease, transform 0.32s ease;
+}
+
+.toast-fade-enter-from,
+.toast-fade-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
 }
 </style>

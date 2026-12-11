@@ -10,8 +10,15 @@ type ToolbarIcon =
   | 'rename'
   | 'delete'
   | 'open'
+  | 'move'
   | 'restore'
-  | 'purge';
+  | 'purge'
+  | 'connected'
+  | 'disconnected'
+  | 'onboarding'
+  | 'guide'
+  | 'import'
+  | 'settings';
 
 defineProps<{
   icon: ToolbarIcon;
@@ -20,6 +27,9 @@ defineProps<{
   disabled?: boolean;
   danger?: boolean;
   primary?: boolean;
+  success?: boolean;
+  warn?: boolean;
+  tipPlacement?: 'bottom' | 'top';
 }>();
 
 const emit = defineEmits<{ click: [] }>();
@@ -34,8 +44,15 @@ const paths: Record<ToolbarIcon, string> = {
   rename: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z',
   delete: 'M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14M10 11v6M14 11v6',
   open: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z',
+  move: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm7 6h6m-3-3 3 3-3 3',
   restore: 'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5',
-  purge: 'M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14M10 11l4 4m0-4-4 4'
+  purge: 'M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14M10 11l4 4m0-4-4 4',
+  connected: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Zm-3-10 2 2 4-4',
+  disconnected: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Zm0-13v4m0 4h.01',
+  onboarding: 'M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6L12 2Z',
+  guide: 'M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z',
+  import: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12',
+  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-2.1a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z'
 };
 </script>
 
@@ -47,7 +64,9 @@ const paths: Record<ToolbarIcon, string> = {
       :class="{
         'ctl-btn-active': pressed,
         'ctl-btn-danger': danger,
-        'ctl-btn-primary': primary
+        'ctl-btn-primary': primary,
+        'ctl-btn-success': success,
+        'ctl-btn-warn': warn
       }"
       :aria-label="label"
       :aria-pressed="icon === 'list' || icon === 'grid' ? pressed : undefined"
@@ -68,7 +87,7 @@ const paths: Record<ToolbarIcon, string> = {
         <path :d="paths[icon]" />
       </svg>
     </button>
-    <span class="toolbar-tip" aria-hidden="true">{{ label }}</span>
+    <span class="toolbar-tip" :class="{ 'tip-top': tipPlacement === 'top' }" aria-hidden="true">{{ label }}</span>
   </span>
 </template>
 
@@ -81,6 +100,24 @@ const paths: Record<ToolbarIcon, string> = {
 .icon-button {
   width: 30px;
   padding: 0;
+}
+.ctl-btn-success {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+.ctl-btn-success:hover:not(:disabled) {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+}
+.ctl-btn-warn {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+.ctl-btn-warn:hover:not(:disabled) {
+  background: #fef3c7;
+  border-color: #fcd34d;
 }
 .icon-button:focus-visible {
   outline: 2px solid #0284c7;
@@ -100,6 +137,10 @@ const paths: Record<ToolbarIcon, string> = {
   line-height: 1.4;
   white-space: nowrap;
   pointer-events: none;
+}
+.toolbar-tip.tip-top {
+  inset-block-start: auto;
+  inset-block-end: calc(100% + 5px);
 }
 .toolbar-icon:hover .toolbar-tip,
 .icon-button:focus-visible + .toolbar-tip {
