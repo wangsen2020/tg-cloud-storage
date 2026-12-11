@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type {
+  CloudAccountRecord,
   CloudFileRecord,
   CloudFolderRecord,
   FileCategory,
@@ -49,11 +50,22 @@ export function createEmptyStats(): SummaryStats {
   };
 }
 
+export interface MediaCacheRecord {
+  id: number;
+  updatedAt: number;
+  accessedAt: number;
+  size: number;
+  mimeType: string;
+  blob: Blob;
+}
+
 export class TgCloudDatabase extends Dexie {
   folderCounts!: Table<{id:number; count:number},number>;
   jobs!: Table<import("./uploads").UploadJob, string>;
   sources!: Table<{id:string; blob:Blob}, string>;
   thumbs!: Table<{id:number; blob:Blob}, number>;
+  mediaCache!: Table<MediaCacheRecord, number>;
+  accounts!: Table<CloudAccountRecord, string>;
   folders!: Table<CloudFolderRecord, number>;
   files!: Table<CloudFileRecord, number>;
   meta!: Table<MetaRecord, string>;
@@ -72,7 +84,24 @@ export class TgCloudDatabase extends Dexie {
       await tx.table('folderCounts').bulkPut(Array.from(counts,([id,count])=>({id,count})));
     });
     this.version(3).stores({files:'++id,&transferKey,folderId,category,status,name,createdAt,deletedAt,[status+folderId+createdAt],[status+category+createdAt],[status+createdAt+id],[status+folderId+createdAt+id],[status+category+createdAt+id]'});
+    this.version(4).stores({
+      mediaCache: 'id, updatedAt, accessedAt'
+    });
+    this.version(5).stores({
+      accounts: 'id, provider, enabled, updatedAt'
+    });
   }
+}
+
+export async function listCloudAccounts(database: TgCloudDatabase = db): Promise<CloudAccountRecord[]> {
+  return database.accounts.orderBy('updatedAt').reverse().toArray();
+}
+
+export async function saveCloudAccount(
+  account: CloudAccountRecord,
+  database: TgCloudDatabase = db
+): Promise<void> {
+  await database.accounts.put(account);
 }
 
 export const db = new TgCloudDatabase();
@@ -216,6 +245,27 @@ export async function renameFolder(
   await database.folders.update(id, { name: trimmed, updatedAt: Date.now() });
 }
 
+export async function deleteFolder(
+  id: number,
+  database: TgCloudDatabase = db
+): Promise<void> {
+  if (id <= 0) throw new Error('根目录不可删除');
+  await database.transaction('rw', [database.folders, database.files, database.folderCounts], async () => {
+    const folder = await database.folders.get(id);
+    if (!folder) throw new Error('文件夹不存在');
+    const childFolder = await database.folders.where('parentId').equals(id).first();
+    if (childFolder) {
+      throw new Error('请先删除或移出子文件夹后再删除此文件夹');
+    }
+    const activeFile = await database.files.where('[status+folderId+createdAt]').between(['active', id, 0], ['active', id, Number.MAX_SAFE_INTEGER]).first();
+    if (activeFile) {
+      throw new Error('文件夹内仍有文件，请先移出或删除文件');
+    }
+    await database.folders.delete(id);
+    await database.folderCounts.delete(id);
+  });
+}
+
 export async function addFileRecord(
   record: Omit<CloudFileRecord, 'id'>,
   database: TgCloudDatabase = db
@@ -249,7 +299,7 @@ export async function replaceFileChunks(
   mimeType: string,
   database: TgCloudDatabase = db
 ): Promise<CloudFileRecord | undefined> {
-  return database.transaction('rw', [database.files, database.meta], async () => {
+  return database.transaction('rw', [database.files, database.meta, database.mediaCache], async () => {
     const existing = await database.files.get(id);
     if (!existing) return undefined;
     const now = Date.now();
@@ -259,6 +309,7 @@ export async function replaceFileChunks(
       mimeType,
       updatedAt: now
     });
+    await database.mediaCache.delete(id);
     if (existing.status === 'active') {
       const stats = await readOrInitStats(database);
       const nextBytes = Math.max(0, stats.totalBytes - (existing.size || 0) + size);
@@ -282,11 +333,94 @@ export async function moveFile(
   targetFolderId: number,
   database: TgCloudDatabase = db
 ): Promise<void> {
-  await database.transaction('rw',database.files,database.folderCounts,async()=>{
-    const file=await database.files.get(id);
-    if(!file || file.folderId===targetFolderId) return;
-    if(file.status==='active'){await folderDelta(database,file.folderId,-1); await folderDelta(database,targetFolderId,1)}
-    await database.files.update(id,{folderId:targetFolderId,updatedAt:Date.now()});
+  await moveFiles([id], targetFolderId, database);
+}
+
+export async function moveFiles(
+  ids: number[],
+  targetFolderId: number,
+  database: TgCloudDatabase = db
+): Promise<number> {
+  const uniqueIds = Array.from(new Set(ids)).filter((id) => Number.isFinite(id) && id > 0);
+  if (uniqueIds.length === 0) return 0;
+
+  return database.transaction('rw', [database.files, database.folders, database.folderCounts], async () => {
+    if (targetFolderId !== 0) {
+      const targetFolder = await database.folders.get(targetFolderId);
+      if (!targetFolder) {
+        throw new Error('目标文件夹不存在');
+      }
+    }
+    let moved = 0;
+    const now = Date.now();
+    const countDeltas = new Map<number, number>();
+    for (const id of uniqueIds) {
+      const file = await database.files.get(id);
+      if (!file || file.folderId === targetFolderId) continue;
+      if (file.status === 'active') {
+        countDeltas.set(file.folderId, (countDeltas.get(file.folderId) ?? 0) - 1);
+        countDeltas.set(targetFolderId, (countDeltas.get(targetFolderId) ?? 0) + 1);
+      }
+      await database.files.update(id, { folderId: targetFolderId, updatedAt: now });
+      moved += 1;
+    }
+    for (const [folderId, delta] of countDeltas) {
+      if (delta !== 0) {
+        await folderDelta(database, folderId, delta);
+      }
+    }
+    return moved;
+  });
+}
+
+export async function moveFolders(
+  ids: number[],
+  targetParentId: number,
+  database: TgCloudDatabase = db
+): Promise<number> {
+  const uniqueIds = Array.from(new Set(ids)).filter((id) => Number.isFinite(id) && id > 0);
+  if (uniqueIds.length === 0) return 0;
+
+  return database.transaction('rw', [database.folders], async () => {
+    if (targetParentId !== 0) {
+      const targetFolder = await database.folders.get(targetParentId);
+      if (!targetFolder) {
+        throw new Error('目标文件夹不存在');
+      }
+    }
+
+    // Collect ancestor chain of targetParentId to prevent moving a folder into itself or its descendants.
+    const targetAncestors = new Set<number>();
+    let cursor = targetParentId;
+    while (cursor > 0 && !targetAncestors.has(cursor)) {
+      targetAncestors.add(cursor);
+      const node = await database.folders.get(cursor);
+      if (!node) break;
+      cursor = node.parentId;
+    }
+
+    for (const id of uniqueIds) {
+      if (targetAncestors.has(id)) {
+        throw new Error('不能将文件夹移动到自身或其子文件夹中');
+      }
+    }
+
+    let moved = 0;
+    const now = Date.now();
+    for (const id of uniqueIds) {
+      const folder = await database.folders.get(id);
+      if (!folder || folder.parentId === targetParentId) continue;
+      const duplicate = await database.folders
+        .where('[parentId+name]')
+        .equals([targetParentId, folder.name])
+        .first();
+      if (duplicate && duplicate.id !== id) {
+        throw new Error(`目标目录下已存在同名文件夹 "${folder.name}"`);
+      }
+      await database.folders.update(id, { parentId: targetParentId, updatedAt: now });
+      moved += 1;
+    }
+    return moved;
   });
 }
 
@@ -322,12 +456,13 @@ export async function permanentlyDeleteFile(
   id: number,
   database: TgCloudDatabase = db
 ): Promise<CloudFileRecord | undefined> {
-  return database.transaction('rw', [database.files,database.meta,database.folderCounts,database.thumbs], async () => {
+  return database.transaction('rw', [database.files, database.meta, database.folderCounts, database.thumbs, database.mediaCache], async () => {
     const item = await database.files.get(id);
     if (!item) return undefined;
     const stats = await readOrInitStats(database);
-    if(item.status==='active') await folderDelta(database,item.folderId,-1);
+    if (item.status === 'active') await folderDelta(database, item.folderId, -1);
     await database.thumbs.delete(id);
+    await database.mediaCache.delete(id);
     await database.files.delete(id);
     await database.meta.put({ key: 'stats', value: applyStatsDelta(stats, item, -1) });
     return item;

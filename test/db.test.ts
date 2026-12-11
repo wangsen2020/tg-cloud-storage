@@ -4,14 +4,19 @@ import {
   TgCloudDatabase,
   addFileRecord,
   createFolder,
+  deleteFolder,
   exportSnapshot,
   getFolderPath,
   getSummaryCounts,
   importSnapshot,
+  listCloudAccounts,
+  moveFiles,
+  moveFolders,
   permanentlyDeleteFile,
   queryFiles,
   replaceFileChunks,
   restoreFile,
+  saveCloudAccount,
   trashFile
 } from '../src/storage/db';
 
@@ -110,5 +115,103 @@ describe('TgCloudDatabase (Dexie virtual drive)', () => {
 
     await permanentlyDeleteFile(docRecord.id!, testDb);
     expect((await getSummaryCounts(testDb)).all).toBe(1);
+  });
+
+  it('supports batch moveFiles with folderCounts and safe deleteFolder', async () => {
+    const folderA = await createFolder(0, 'A目录', testDb);
+    const folderB = await createFolder(0, 'B目录', testDb);
+    const now = Date.now();
+
+    const f1 = await addFileRecord(
+      {
+        folderId: folderA.id!,
+        name: 'img1.png',
+        mimeType: 'image/png',
+        size: 100,
+        category: 'image',
+        status: 'active',
+        provider: 'telegram',
+        chunks: [{ index: 0, fileId: 'f1', messageId: 1, size: 100 }],
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: 0
+      },
+      testDb
+    );
+    const f2 = await addFileRecord(
+      {
+        folderId: 0,
+        name: 'img2.png',
+        mimeType: 'image/png',
+        size: 200,
+        category: 'image',
+        status: 'active',
+        provider: 'telegram',
+        chunks: [{ index: 0, fileId: 'f2', messageId: 2, size: 200 }],
+        createdAt: now + 1,
+        updatedAt: now + 1,
+        deletedAt: 0
+      },
+      testDb
+    );
+
+    expect((await testDb.folderCounts.get(folderA.id!))?.count).toBe(1);
+    await expect(deleteFolder(folderA.id!, testDb)).rejects.toThrow('文件夹内仍有文件');
+
+    const moved = await moveFiles([f1.id!, f2.id!], folderB.id!, testDb);
+    expect(moved).toBe(2);
+    expect((await testDb.folderCounts.get(folderA.id!))?.count).toBe(0);
+    expect((await testDb.folderCounts.get(folderB.id!))?.count).toBe(2);
+
+    const inB = await queryFiles({ folderId: folderB.id!, status: 'active' }, testDb);
+    expect(inB.total).toBe(2);
+
+    // Moving to same folder is a no-op
+    expect(await moveFiles([f1.id!], folderB.id!, testDb)).toBe(0);
+
+    // Non-empty folderB still cannot be deleted; empty folderA can be deleted
+    await expect(deleteFolder(folderB.id!, testDb)).rejects.toThrow();
+    await deleteFolder(folderA.id!, testDb);
+    expect(await testDb.folders.get(folderA.id!)).toBeUndefined();
+  });
+
+  it('persists cloud provider accounts in IndexedDB v5 accounts table', async () => {
+    const now = Date.now();
+    await saveCloudAccount(
+      {
+        id: 'telegram:default',
+        provider: 'telegram',
+        displayName: '我的 Telegram 云盘',
+        enabled: true,
+        status: 'connected',
+        credentials: { chatId: '-100123456' },
+        quotaText: '∞ 无限',
+        createdAt: now,
+        updatedAt: now
+      },
+      testDb
+    );
+    const accounts = await listCloudAccounts(testDb);
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0].displayName).toBe('我的 Telegram 云盘');
+    expect(accounts[0].status).toBe('connected');
+  });
+
+  it('supports moveFolders with cycle detection and duplicate name guard', async () => {
+    const parent = await createFolder(0, '父目录', testDb);
+    const child = await createFolder(parent.id!, '子目录', testDb);
+    const target = await createFolder(0, '目标目录', testDb);
+
+    // Prevent moving parent into itself or its descendant
+    await expect(moveFolders([parent.id!], parent.id!, testDb)).rejects.toThrow('不能将文件夹移动到自身或其子文件夹中');
+    await expect(moveFolders([parent.id!], child.id!, testDb)).rejects.toThrow('不能将文件夹移动到自身或其子文件夹中');
+
+    // Move child to target
+    expect(await moveFolders([child.id!], target.id!, testDb)).toBe(1);
+    expect((await testDb.folders.get(child.id!))?.parentId).toBe(target.id);
+
+    // Duplicate name guard
+    await createFolder(0, '子目录', testDb);
+    await expect(moveFolders([child.id!], 0, testDb)).rejects.toThrow('同名文件夹');
   });
 });
