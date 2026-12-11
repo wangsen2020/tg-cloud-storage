@@ -4,6 +4,7 @@ import type { CloudFolderRecord, TgConfig } from '../../shared/types';
 import { TelegramBotAdapter } from '../../storage/adapters/telegram';
 import { saveConfig } from '../../storage/config';
 import GuideScreenshotTip from './GuideScreenshotTip.vue';
+import ToolbarIconButton from './ToolbarIconButton.vue';
 
 const props = defineProps<{
   visible: boolean;
@@ -81,8 +82,8 @@ function openGuidePage() {
       <div class="modal-header">
         <h3 class="modal-title">Telegram 存储配置</h3>
         <div class="h-row">
-          <button type="button" class="ctl-btn" @click="openGuidePage">详细教程</button>
-          <button type="button" class="ctl-btn" @click="emit('close')">关闭</button>
+          <ToolbarIconButton icon="guide" label="详细教程" @click="openGuidePage" />
+          <ToolbarIconButton icon="close" label="关闭" @click="emit('close')" />
         </div>
       </div>
 
