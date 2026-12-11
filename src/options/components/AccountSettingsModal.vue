@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
+import { ElInput, ElInputNumber, ElOption, ElSelect, ElSwitch } from 'element-plus';
 import type { StorageProviderId, SummaryStats, TgConfig } from '../../shared/types';
 import { APP_VERSION } from '../../shared/version';
 import { saveConfig } from '../../storage/config';
@@ -331,13 +332,11 @@ async function handleClearLogs(kind: 'exec' | 'error') {
                 </div>
                 <div class="detail-use-row">
                   <span class="detail-use-label">使用</span>
-                  <span
-                    class="use-switch"
-                    :class="{ 'use-switch-on': activeEngine.id === 'telegram' ? tgConnected : false }"
-                    :title="activeEngine.available ? '当前状态' : '规划中'"
-                  >
-                    <span class="use-knob" />
-                  </span>
+                  <el-switch
+                    :model-value="activeEngine.id === 'telegram' ? tgConnected : false"
+                    disabled
+                    size="small"
+                  />
                 </div>
               </div>
 
@@ -348,46 +347,45 @@ async function handleClearLogs(kind: 'exec' | 'error') {
 
                 <div class="form-row">
                   <label class="ctl-label form-label" for="sys-tg-account">账号显示名称</label>
-                  <input
+                  <el-input
                     id="sys-tg-account"
                     v-model="tgForm.accountName"
-                    type="text"
-                    class="ctl-input form-input"
+                    clearable
                     placeholder="例如：我的主号 / TG 私人盘"
                   />
                 </div>
 
                 <div class="form-row">
                   <label class="ctl-label form-label" for="sys-tg-token">Bot Token</label>
-                  <input
+                  <el-input
                     id="sys-tg-token"
                     v-model="tgForm.botToken"
                     type="password"
-                    class="ctl-input form-input"
+                    show-password
+                    clearable
                     placeholder="123456789:ABCdef..."
                   />
                 </div>
 
                 <div class="form-row">
                   <label class="ctl-label form-label" for="sys-tg-chat">私有频道 Chat ID</label>
-                  <input
+                  <el-input
                     id="sys-tg-chat"
                     v-model="tgForm.chatId"
-                    type="text"
-                    class="ctl-input form-input"
+                    clearable
                     placeholder="-100xxxxxxxxxx"
                   />
                 </div>
 
                 <div class="form-row">
                   <label class="ctl-label form-label" for="sys-tg-chunk">分片大小 (MB)</label>
-                  <input
+                  <el-input-number
                     id="sys-tg-chunk"
-                    v-model.number="tgForm.chunkSizeMB"
-                    type="number"
-                    min="5"
-                    max="19"
-                    class="ctl-input form-input"
+                    v-model="tgForm.chunkSizeMB"
+                    :min="5"
+                    :max="19"
+                    controls-position="right"
+                    style="width: 100%"
                   />
                 </div>
 
@@ -458,29 +456,29 @@ async function handleClearLogs(kind: 'exec' | 'error') {
           <div v-else-if="activeTab === 'pagination'" class="tab-panel">
             <div class="form-row">
               <label class="ctl-label form-label" for="sys-page-size">每页显示条数</label>
-              <select
+              <el-select
                 id="sys-page-size"
-                v-model.number="localPageSize"
-                class="ctl-select form-input"
+                v-model="localPageSize"
+                style="width: 100%"
                 @change="handlePaginationChange"
               >
-                <option :value="10">10 条 / 页</option>
-                <option :value="20">20 条 / 页</option>
-                <option :value="50">50 条 / 页</option>
-                <option :value="100">100 条 / 页</option>
-              </select>
+                <el-option :value="10" label="10 条 / 页" />
+                <el-option :value="20" label="20 条 / 页" />
+                <el-option :value="50" label="50 条 / 页" />
+                <el-option :value="100" label="100 条 / 页" />
+              </el-select>
             </div>
             <div class="form-row">
               <label class="ctl-label form-label" for="sys-view-mode">默认展示视图</label>
-              <select
+              <el-select
                 id="sys-view-mode"
                 v-model="localViewMode"
-                class="ctl-select form-input"
+                style="width: 100%"
                 @change="handlePaginationChange"
               >
-                <option value="grid">网格视图</option>
-                <option value="list">列表视图</option>
-              </select>
+                <el-option value="grid" label="网格视图" />
+                <el-option value="list" label="列表视图" />
+              </el-select>
             </div>
           </div>
 

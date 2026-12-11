@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
+import { ElInput, ElInputNumber, ElOption, ElSelect } from 'element-plus';
 import type { CloudFolderRecord, TgConfig } from '../../shared/types';
 import { TelegramBotAdapter } from '../../storage/adapters/telegram';
 import { saveConfig } from '../../storage/config';
@@ -109,11 +110,13 @@ function openGuidePage() {
 
         <div class="form-row">
           <label class="ctl-label form-label" for="cfg-bot-token">Bot Token</label>
-          <input
+          <el-input
             id="cfg-bot-token"
             v-model="botToken"
             type="password"
-            class="ctl-input form-control"
+            show-password
+            clearable
+            class="form-control"
             placeholder="例如 123456789:AAH..."
             @blur="persistNow"
             @change="persistNow"
@@ -122,11 +125,11 @@ function openGuidePage() {
 
         <div class="form-row">
           <label class="ctl-label form-label" for="cfg-chat-id">频道 Chat ID</label>
-          <input
+          <el-input
             id="cfg-chat-id"
             v-model="chatId"
-            type="text"
-            class="ctl-input form-control"
+            clearable
+            class="form-control"
             placeholder="例如 -1001234567890"
             @blur="persistNow"
             @change="persistNow"
@@ -135,31 +138,33 @@ function openGuidePage() {
 
         <div class="form-row">
           <label class="ctl-label form-label" for="cfg-chunk-size">分片大小 (MB)</label>
-          <input
+          <el-input-number
             id="cfg-chunk-size"
-            v-model.number="chunkSizeMB"
-            type="number"
-            min="5"
-            max="19"
-            class="ctl-input form-control"
-            @blur="persistNow"
+            v-model="chunkSizeMB"
+            :min="5"
+            :max="19"
+            controls-position="right"
+            class="form-control"
             @change="persistNow"
           />
         </div>
 
         <div class="form-row">
           <label class="ctl-label form-label" for="cfg-default-folder">默认入库目录</label>
-          <select
+          <el-select
             id="cfg-default-folder"
-            v-model.number="defaultFolderId"
-            class="ctl-select form-control"
+            v-model="defaultFolderId"
+            class="form-control"
             @change="persistNow"
           >
-            <option :value="0">全部文件（根目录）</option>
-            <option v-for="folder in folders" :key="folder.id" :value="folder.id">
-              {{ folder.name }}
-            </option>
-          </select>
+            <el-option :value="0" label="全部文件（根目录）" />
+            <el-option
+              v-for="folder in folders"
+              :key="folder.id"
+              :value="folder.id!"
+              :label="folder.name"
+            />
+          </el-select>
         </div>
 
         <div class="h-row drawer-actions">
