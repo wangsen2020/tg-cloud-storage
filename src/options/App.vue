@@ -172,13 +172,15 @@ const allSelected = computed(() => {
 watch(settingsOpen, async open=>{if(open) allFolders.value=await listAllFolders()});
 let unsubscribeCfg: (() => void) | null = null;
 
+let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+
 function showNotice(ok: boolean, text: string) {
   notice.value = { ok, text };
-  setTimeout(() => {
-    if (notice.value?.text === text) {
-      notice.value = null;
-    }
-  }, 4500);
+  if (noticeTimer) clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => {
+    notice.value = null;
+    noticeTimer = null;
+  }, 2600);
 }
 
 function upsertTask(task: TransferTask) {
@@ -257,18 +259,90 @@ watch(page, () => {
   void refreshView();
 });
 
+type NavEntry = { nav: NavKey; folderId: number };
+const navHistory = ref<NavEntry[]>([{ nav: 'all', folderId: 0 }]);
+const navHistoryIndex = ref(0);
+
+function pushNavEntry(nav: NavKey, folderId: number) {
+  const cur = navHistory.value[navHistoryIndex.value];
+  if (cur && cur.nav === nav && cur.folderId === folderId) return;
+  const next = navHistory.value.slice(0, navHistoryIndex.value + 1);
+  next.push({ nav, folderId });
+  if (next.length > 50) {
+    next.shift();
+  }
+  navHistory.value = next;
+  navHistoryIndex.value = next.length - 1;
+}
+
 function selectNav(nav: NavKey) {
+  const targetFolderId = nav === 'all' ? 0 : currentFolderId.value;
   activeNav.value = nav;
   if (nav === 'all') {
     currentFolderId.value = 0;
   }
   page.value = 1;
+  pushNavEntry(nav, targetFolderId);
 }
 
 function openFolder(folderId: number) {
   activeNav.value = 'all';
   currentFolderId.value = folderId;
   page.value = 1;
+  pushNavEntry('all', folderId);
+}
+
+const canGoBack = computed(
+  () =>
+    Boolean(keyword.value.trim()) ||
+    navHistoryIndex.value > 0 ||
+    activeNav.value !== 'all' ||
+    currentFolderId.value > 0
+);
+
+const canGoForward = computed(() => navHistoryIndex.value < navHistory.value.length - 1);
+
+function handleGoBack() {
+  if (keyword.value.trim()) {
+    keyword.value = '';
+    page.value = 1;
+    return;
+  }
+  if (navHistoryIndex.value > 0) {
+    navHistoryIndex.value -= 1;
+    const entry = navHistory.value[navHistoryIndex.value];
+    activeNav.value = entry.nav;
+    currentFolderId.value = entry.folderId;
+    page.value = 1;
+    return;
+  }
+  if (activeNav.value !== 'all') {
+    activeNav.value = 'all';
+    currentFolderId.value = 0;
+    page.value = 1;
+    return;
+  }
+  if (currentFolderId.value > 0) {
+    const parentId =
+      breadcrumbs.value.length >= 2
+        ? (breadcrumbs.value[breadcrumbs.value.length - 2].id ?? 0)
+        : 0;
+    openFolder(parentId);
+  }
+}
+
+function handleGoForward() {
+  if (navHistoryIndex.value >= navHistory.value.length - 1) return;
+  navHistoryIndex.value += 1;
+  const entry = navHistory.value[navHistoryIndex.value];
+  activeNav.value = entry.nav;
+  currentFolderId.value = entry.folderId;
+  page.value = 1;
+}
+
+async function handleRefresh() {
+  await refreshView();
+  showNotice(true, '已刷新文件列表');
 }
 
 function toggleSelectAll() {
@@ -1091,6 +1165,32 @@ onBeforeUnmount(() => {
         <div class="brand-logo">TG</div>
         <span class="brand-name">TG Cloud Drive</span>
         <span class="version-pill">v{{ APP_VERSION }}</span>
+        <div class="h-row top-nav-bar">
+          <ToolbarIconButton
+            icon="previous"
+            label="后退"
+            :disabled="!canGoBack"
+            @click="handleGoBack"
+          />
+          <ToolbarIconButton
+            icon="next"
+            label="前进"
+            :disabled="!canGoForward"
+            @click="handleGoForward"
+          />
+          <ToolbarIconButton
+            icon="refresh"
+            label="刷新列表"
+            :disabled="loading"
+            @click="handleRefresh"
+          />
+          <input
+            v-model="keyword"
+            type="text"
+            class="ctl-input top-search-input"
+            placeholder="搜索文件名..."
+          />
+        </div>
       </div>
 
       <div class="h-row">
@@ -1220,12 +1320,6 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="h-row toolbar-right">
-            <input
-              v-model="keyword"
-              type="text"
-              class="ctl-input search-input"
-              placeholder="搜索文件名..."
-            />
             <ToolbarIconButton icon="list" label="列表视图" :pressed="viewMode === 'list'" @click="viewMode = 'list'" />
             <ToolbarIconButton icon="grid" label="网格视图" :pressed="viewMode === 'grid'" @click="viewMode = 'grid'" />
             <div class="h-row pager" role="group" aria-label="分页">
@@ -1235,15 +1329,6 @@ onBeforeUnmount(() => {
               <ToolbarIconButton icon="next" label="下一页" :disabled="page >= totalPages" @click="page = Math.min(totalPages, page + 1)" />
             </div>
           </div>
-        </div>
-
-        <!-- Notice Banner -->
-        <div
-          v-if="notice"
-          class="notice-bar"
-          :class="notice.ok ? 'notice-ok' : 'notice-err'"
-        >
-          {{ notice.text }}
         </div>
 
         <!-- Breadcrumb & Batch Bar -->
@@ -1282,10 +1367,6 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="h-row">
-            <label v-if="viewMode === 'grid' && (files.length > 0 || folders.length > 0)" class="ctl-label grid-select-all">
-              <input type="checkbox" :checked="allSelected" @change="toggleSelectAll" />
-              <span>全选本页</span>
-            </label>
             <template v-if="selectedCount > 0">
               <span class="ctl-label">已选 {{ selectedCount }} 项</span>
               <ToolbarIconButton
@@ -1445,7 +1526,17 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- Grid View -->
-          <div v-else class="grid-wrap">
+          <div v-else class="grid-section">
+            <div class="grid-head">
+              <label class="ctl-label grid-select-all">
+                <input type="checkbox" :checked="allSelected" @change="toggleSelectAll" />
+                <span>全选</span>
+              </label>
+              <span v-if="selectedCount > 0" class="grid-selected-meta">
+                已选中 {{ selectedCount }} 个文件/文件夹
+              </span>
+            </div>
+            <div class="grid-wrap">
             <div
               v-for="folder in folders"
               :key="`gdir_${folder.id}`"
@@ -1539,6 +1630,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </div>
+          </div>
         </div>
       </main>
     </div>
@@ -1621,6 +1713,48 @@ onBeforeUnmount(() => {
     />
 
     <TransferToast @pause="id => db.jobs.update(id,{paused:true})" @resume="resumeUpload" :tasks="tasks" @dismiss="dismissTask" />
+
+    <Transition name="notice-pill">
+      <div
+        v-if="notice"
+        class="notice-pill"
+        :class="notice.ok ? 'notice-ok' : 'notice-err'"
+        role="status"
+        aria-live="polite"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+          class="notice-icon"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+            :fill="notice.ok ? '#10b981' : '#ef4444'"
+          />
+          <path
+            v-if="notice.ok"
+            d="m8.5 12.2 2.4 2.4 4.8-5"
+            stroke="#ffffff"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            v-else
+            d="M12 8v4.5M12 15.8h.01"
+            stroke="#ffffff"
+            stroke-width="2.2"
+            stroke-linecap="round"
+          />
+        </svg>
+        <span class="notice-text">{{ notice.text }}</span>
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -1678,6 +1812,14 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   background: #eff6ff;
   color: #1d4ed8;
+}
+
+.top-nav-bar {
+  margin-left: 10px;
+}
+
+.top-search-input {
+  width: 240px;
 }
 
 .conn-pill {
@@ -1896,23 +2038,56 @@ onBeforeUnmount(() => {
   padding: 0 4px;
 }
 
-.notice-bar {
-  padding: 8px 10px;
-  border-radius: 6px;
-  margin-bottom: 10px;
-  font-size: 12px;
+.notice-pill {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  font-size: 13px;
+  font-weight: 500;
+  color: #111827;
+  pointer-events: none;
+  max-width: min(520px, 90vw);
+}
+
+.notice-icon {
+  flex-shrink: 0;
+  margin-right: 8px;
+}
+
+.notice-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .notice-ok {
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
+  border-color: #d1fae5;
   color: #065f46;
 }
 
 .notice-err {
-  background: #fff1f2;
-  border: 1px solid #fecdd3;
+  border-color: #fecdd3;
   color: #9f1239;
+}
+
+.notice-pill-enter-active,
+.notice-pill-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.notice-pill-enter-from,
+.notice-pill-leave-to {
+  opacity: 0;
+  transform: translate(-50%, -8px);
 }
 
 .sub-bar {
@@ -1923,6 +2098,35 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid #e5e7eb;
   margin-bottom: 10px;
   min-height: 40px;
+}
+
+.grid-head {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 10px;
+  border-bottom: 1px solid #f3f4f6;
+  margin-bottom: 10px;
+  background: #f9fafb;
+  border-radius: 6px;
+}
+
+.grid-select-all {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  font-size: 12px;
+  color: #374151;
+}
+
+.grid-select-all input {
+  margin: 0 8px 0 0;
+}
+
+.grid-selected-meta {
+  margin-left: 12px;
+  font-size: 12px;
+  color: #6b7280;
 }
 
 .breadcrumb-row {
