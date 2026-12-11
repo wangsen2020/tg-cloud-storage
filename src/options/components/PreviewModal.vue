@@ -1,21 +1,32 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue';
 import { formatBytes, type CloudFileRecord } from '../../shared/types';
+
+const ExcelEditorPane = defineAsyncComponent(() => import('./ExcelEditorPane.vue'));
+const WordEditorPane = defineAsyncComponent(() => import('./WordEditorPane.vue'));
 
 const props = defineProps<{
   file: CloudFileRecord | null;
   blob: Blob | null;
   loading: boolean;
+  saving?: boolean;
   error: string | null;
 }>();
 
 const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'download', file: CloudFileRecord): void;
+  (e: 'save-edited', payload: { file: CloudFileRecord; blob: Blob; mimeType: string }): void;
 }>();
 
 const objectUrl = ref<string | null>(null);
 const textContent = ref<string>('');
+const editorError = ref<string | null>(null);
+const dirty = ref(false);
+const excelPaneRef = ref<{ exportBlob: () => { blob: Blob; mimeType: string } } | null>(null);
+const wordPaneRef = ref<{
+  exportBlob: () => Promise<{ blob: Blob; mimeType: string }>;
+} | null>(null);
 
 function revokeCurrentUrl() {
   if (objectUrl.value) {
@@ -24,18 +35,49 @@ function revokeCurrentUrl() {
   }
 }
 
+const lowerName = computed(() => (props.file?.name || '').toLowerCase());
+const lowerMime = computed(() => (props.file?.mimeType || '').toLowerCase());
+
+const isExcel = computed(
+  () =>
+    /\.(xlsx|xls|csv)$/i.test(lowerName.value) ||
+    lowerMime.value.includes('spreadsheet') ||
+    lowerMime.value.includes('ms-excel') ||
+    lowerMime.value === 'text/csv'
+);
+
+const isWord = computed(
+  () =>
+    /\.(docx|doc)$/i.test(lowerName.value) ||
+    lowerMime.value.includes('wordprocessingml') ||
+    lowerMime.value === 'application/msword'
+);
+
+const isLegacyDoc = computed(() => lowerName.value.endsWith('.doc'));
+const isEditableOffice = computed(() => isExcel.value || (isWord.value && !isLegacyDoc.value));
+
+const isImage = computed(() => props.file?.category === 'image');
+const isVideo = computed(() => props.file?.category === 'video');
+const isAudio = computed(() => props.file?.category === 'audio');
+const isPdf = computed(
+  () => lowerMime.value.includes('pdf') || lowerName.value.endsWith('.pdf')
+);
+
 watch(
   () => props.blob,
   async (nextBlob) => {
     revokeCurrentUrl();
     textContent.value = '';
+    editorError.value = null;
+    dirty.value = false;
     if (!nextBlob) return;
     objectUrl.value = URL.createObjectURL(nextBlob);
+    if (isExcel.value || isWord.value || isPdf.value) return;
     const mime = (props.file?.mimeType || nextBlob.type || '').toLowerCase();
     if (
       mime.startsWith('text/') ||
       mime.includes('json') ||
-      props.file?.name.match(/\.(txt|md|json|csv|log)$/i)
+      props.file?.name.match(/\.(txt|md|json|log)$/i)
     ) {
       const slice = nextBlob.slice(0, 256 * 1024);
       textContent.value = await slice.text();
@@ -48,37 +90,81 @@ onBeforeUnmount(() => {
   revokeCurrentUrl();
 });
 
-const isImage = computed(() => props.file?.category === 'image');
-const isVideo = computed(() => props.file?.category === 'video');
-const isAudio = computed(() => props.file?.category === 'audio');
-const isPdf = computed(
-  () =>
-    props.file?.mimeType.toLowerCase().includes('pdf') ||
-    props.file?.name.toLowerCase().endsWith('.pdf')
-);
+async function handleSaveClick() {
+  if (!props.file || props.saving) return;
+  editorError.value = null;
+  try {
+    if (isExcel.value && excelPaneRef.value) {
+      const { blob, mimeType } = excelPaneRef.value.exportBlob();
+      emit('save-edited', { file: props.file, blob, mimeType });
+      dirty.value = false;
+      return;
+    }
+    if (isWord.value && wordPaneRef.value) {
+      const { blob, mimeType } = await wordPaneRef.value.exportBlob();
+      emit('save-edited', { file: props.file, blob, mimeType });
+      dirty.value = false;
+    }
+  } catch (err) {
+    editorError.value = err instanceof Error ? err.message : '导出文档失败';
+  }
+}
 </script>
 
 <template>
   <div v-if="file" class="modal-mask" @click.self="emit('close')">
-    <div class="modal-card preview-card">
+    <div class="modal-card preview-card" :class="{ 'preview-office': isExcel || isWord || isPdf }">
       <div class="modal-header">
         <div class="h-row preview-title-wrap">
           <h3 class="modal-title preview-name" :title="file.name">{{ file.name }}</h3>
           <span class="meta-badge">{{ formatBytes(file.size) }}</span>
+          <span v-if="dirty" class="meta-badge meta-dirty">未保存修改</span>
         </div>
         <div class="h-row">
-          <button type="button" class="ctl-btn ctl-btn-primary" @click="emit('download', file)">
+          <button
+            v-if="isEditableOffice && blob && !loading"
+            type="button"
+            class="ctl-btn ctl-btn-primary"
+            :disabled="saving || !dirty"
+            @click="handleSaveClick"
+          >
+            {{ saving ? '正在保存...' : '保存回云盘' }}
+          </button>
+          <button
+            type="button"
+            class="ctl-btn"
+            :class="{ 'ctl-btn-primary': !isEditableOffice }"
+            @click="emit('download', file)"
+          >
             下载到本地
           </button>
           <button type="button" class="ctl-btn" @click="emit('close')">关闭</button>
         </div>
       </div>
 
+      <div v-if="editorError" class="editor-error-bar">{{ editorError }}</div>
+
       <div class="preview-body">
         <div v-if="loading" class="preview-state">正在从 Telegram 拉取并合并分片...</div>
         <div v-else-if="error" class="preview-state preview-error">{{ error }}</div>
-        <template v-else-if="objectUrl">
-          <img v-if="isImage" :src="objectUrl" :alt="file.name" class="preview-media" />
+        <template v-else-if="objectUrl && blob">
+          <ExcelEditorPane
+            v-if="isExcel"
+            ref="excelPaneRef"
+            :blob="blob"
+            :filename="file.name"
+            @dirty="dirty = true"
+            @error="(msg) => (editorError = msg)"
+          />
+          <WordEditorPane
+            v-else-if="isWord"
+            ref="wordPaneRef"
+            :blob="blob"
+            :filename="file.name"
+            @dirty="dirty = true"
+            @error="(msg) => (editorError = msg)"
+          />
+          <img v-else-if="isImage" :src="objectUrl" :alt="file.name" class="preview-media" />
           <video v-else-if="isVideo" :src="objectUrl" controls class="preview-media" />
           <audio v-else-if="isAudio" :src="objectUrl" controls class="preview-audio" />
           <iframe v-else-if="isPdf" :src="objectUrl" class="preview-frame" title="PDF 预览" />
@@ -95,7 +181,12 @@ const isPdf = computed(
 <style scoped>
 .preview-card {
   width: 820px;
-  max-height: 88vh;
+  max-width: 94vw;
+  max-height: 90vh;
+}
+
+.preview-card.preview-office {
+  width: min(1120px, 94vw);
 }
 
 .preview-title-wrap {
@@ -117,12 +208,32 @@ const isPdf = computed(
   border-radius: 10px;
   font-size: 11px;
   flex-shrink: 0;
+  margin-right: 10px;
+}
+
+.meta-badge:last-child {
+  margin-right: 0;
+}
+
+.meta-dirty {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.editor-error-bar {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  color: #be123c;
+  font-size: 12px;
 }
 
 .preview-body {
   flex: 1;
-  min-height: 320px;
-  max-height: 70vh;
+  min-height: 360px;
+  max-height: 74vh;
   overflow: auto;
   display: flex;
   align-items: center;
@@ -134,7 +245,7 @@ const isPdf = computed(
 
 .preview-media {
   max-width: 100%;
-  max-height: 64vh;
+  max-height: 68vh;
   border-radius: 6px;
 }
 
@@ -145,14 +256,14 @@ const isPdf = computed(
 
 .preview-frame {
   width: 100%;
-  height: 64vh;
+  height: 68vh;
   border: none;
   background: #ffffff;
 }
 
 .preview-text {
   width: 100%;
-  max-height: 64vh;
+  max-height: 68vh;
   overflow: auto;
   margin: 0;
   padding: 10px;

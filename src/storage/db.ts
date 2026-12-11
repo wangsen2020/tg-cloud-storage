@@ -242,6 +242,41 @@ export async function renameFile(
   await database.files.update(id, { name: trimmed, updatedAt: Date.now() });
 }
 
+export async function replaceFileChunks(
+  id: number,
+  chunks: CloudFileRecord['chunks'],
+  size: number,
+  mimeType: string,
+  database: TgCloudDatabase = db
+): Promise<CloudFileRecord | undefined> {
+  return database.transaction('rw', [database.files, database.meta], async () => {
+    const existing = await database.files.get(id);
+    if (!existing) return undefined;
+    const now = Date.now();
+    await database.files.update(id, {
+      chunks,
+      size,
+      mimeType,
+      updatedAt: now
+    });
+    if (existing.status === 'active') {
+      const stats = await readOrInitStats(database);
+      const nextBytes = Math.max(0, stats.totalBytes - (existing.size || 0) + size);
+      await database.meta.put({
+        key: 'stats',
+        value: { ...stats, totalBytes: nextBytes }
+      });
+    }
+    return {
+      ...existing,
+      chunks,
+      size,
+      mimeType,
+      updatedAt: now
+    };
+  });
+}
+
 export async function moveFile(
   id: number,
   targetFolderId: number,
