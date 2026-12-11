@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   extractFilenameFromUrl,
   formatBytes,
@@ -593,15 +593,51 @@ async function handleCreateFolder() {
   }
 }
 
-async function handleRenameFolder(folder: CloudFolderRecord) {
-  const next = window.prompt('重命名文件夹', folder.name);
-  if (!next || next.trim() === folder.name) return;
+const editingTarget = ref<{ kind: 'folder' | 'file'; id: number; originalName: string } | null>(null);
+const editingName = ref('');
+
+function startInlineRename(kind: 'folder' | 'file', id: number, currentName: string) {
+  editingTarget.value = { kind, id, originalName: currentName };
+  editingName.value = currentName;
+  void nextTick(() => {
+    const input = document.querySelector<HTMLInputElement>('.inline-rename-input');
+    if (!input) return;
+    input.focus();
+    const dotIdx = kind === 'file' ? currentName.lastIndexOf('.') : -1;
+    if (dotIdx > 0) {
+      input.setSelectionRange(0, dotIdx);
+    } else {
+      input.select();
+    }
+  });
+}
+
+function cancelInlineRename() {
+  editingTarget.value = null;
+}
+
+async function commitInlineRename() {
+  const target = editingTarget.value;
+  if (!target) return;
+  editingTarget.value = null;
+  const next = editingName.value.trim();
+  if (!next || next === target.originalName) return;
   try {
-    await renameFolder(folder.id!, next.trim());
+    if (target.kind === 'folder') {
+      await renameFolder(target.id, next);
+    } else {
+      await renameFile(target.id, next);
+    }
     await refreshView();
+    showNotice(true, `已重命名为「${next}」`);
   } catch (err) {
     showNotice(false, err instanceof Error ? err.message : '重命名失败');
   }
+}
+
+function handleRenameFolder(folder: CloudFolderRecord) {
+  if (!folder.id) return;
+  startInlineRename('folder', folder.id, folder.name);
 }
 
 async function handleDeleteFolder(folder: CloudFolderRecord) {
@@ -768,11 +804,9 @@ async function handleCreateFolderInMoveModal(payload: { parentId: number; name: 
   }
 }
 
-async function handleRenameFile(file: CloudFileRecord) {
-  const next = window.prompt('重命名文件', file.name);
-  if (!next || next.trim() === file.name) return;
-  await renameFile(file.id!, next.trim());
-  await refreshView();
+function handleRenameFile(file: CloudFileRecord) {
+  if (!file.id) return;
+  startInlineRename('file', file.id, file.name);
 }
 
 async function handlePreview(file: CloudFileRecord) {
@@ -1368,7 +1402,6 @@ onBeforeUnmount(() => {
 
           <div class="h-row">
             <template v-if="selectedCount > 0">
-              <span class="ctl-label">已选 {{ selectedCount }} 项</span>
               <ToolbarIconButton
                 v-if="activeNav !== 'trash'"
                 icon="move"
@@ -1417,7 +1450,12 @@ onBeforeUnmount(() => {
               <div class="col-check">
                 <input type="checkbox" :checked="allSelected" @change="toggleSelectAll" />
               </div>
-              <div class="col-name">文件名</div>
+              <div class="col-name">
+                <span>文件名</span>
+                <span v-if="selectedCount > 0" class="grid-selected-meta">
+                  已选中 {{ selectedCount }} 个文件/文件夹
+                </span>
+              </div>
               <div class="col-size">大小</div>
               <div class="col-type">类型</div>
               <div class="col-time">时间</div>
@@ -1450,7 +1488,17 @@ onBeforeUnmount(() => {
               </div>
               <div class="col-name clickable-name" @click="openFolder(folder.id!)">
                 <FileIcon kind="folder" :size="20" class="row-icon" />
-                <span class="name-text">{{ folder.name }}</span>
+                <input
+                  v-if="editingTarget?.kind === 'folder' && editingTarget.id === folder.id"
+                  v-model="editingName"
+                  type="text"
+                  class="ctl-input inline-rename-input"
+                  @click.stop
+                  @blur="commitInlineRename"
+                  @keydown.enter.prevent="commitInlineRename"
+                  @keydown.esc.prevent="cancelInlineRename"
+                />
+                <span v-else class="name-text">{{ folder.name }}</span>
               </div>
               <div class="col-size">-</div>
               <div class="col-type">文件夹</div>
@@ -1489,7 +1537,17 @@ onBeforeUnmount(() => {
                   :size="20"
                   class="row-icon"
                 />
-                <span class="name-text" :title="file.name">{{ file.name }}</span>
+                <input
+                  v-if="editingTarget?.kind === 'file' && editingTarget.id === file.id"
+                  v-model="editingName"
+                  type="text"
+                  class="ctl-input inline-rename-input"
+                  @click.stop
+                  @blur="commitInlineRename"
+                  @keydown.enter.prevent="commitInlineRename"
+                  @keydown.esc.prevent="cancelInlineRename"
+                />
+                <span v-else class="name-text" :title="file.name">{{ file.name }}</span>
                 <span v-if="file.chunks.length > 1" class="chunk-tag">
                   {{ file.chunks.length }}片
                 </span>
@@ -1563,7 +1621,17 @@ onBeforeUnmount(() => {
               <div class="grid-icon-box dir-box" @click="openFolder(folder.id!)">
                 <FileIcon kind="folder" :size="38" />
               </div>
-              <div class="grid-title" :title="folder.name" @click="openFolder(folder.id!)">
+              <input
+                v-if="editingTarget?.kind === 'folder' && editingTarget.id === folder.id"
+                v-model="editingName"
+                type="text"
+                class="ctl-input inline-rename-input grid-rename-input"
+                @click.stop
+                @blur="commitInlineRename"
+                @keydown.enter.prevent="commitInlineRename"
+                @keydown.esc.prevent="cancelInlineRename"
+              />
+              <div v-else class="grid-title" :title="folder.name" @click="openFolder(folder.id!)">
                 {{ folder.name }}
               </div>
               <div class="grid-sub">文件夹</div>
@@ -1599,7 +1667,17 @@ onBeforeUnmount(() => {
               >
                 <GridCover :file="file" />
               </div>
-              <div class="grid-title" :title="file.name" @click="handlePreview(file)">
+              <input
+                v-if="editingTarget?.kind === 'file' && editingTarget.id === file.id"
+                v-model="editingName"
+                type="text"
+                class="ctl-input inline-rename-input grid-rename-input"
+                @click.stop
+                @blur="commitInlineRename"
+                @keydown.enter.prevent="commitInlineRename"
+                @keydown.esc.prevent="cancelInlineRename"
+              />
+              <div v-else class="grid-title" :title="file.name" @click="handlePreview(file)">
                 {{ file.name }}
               </div>
               <div class="grid-sub">{{ formatBytes(file.size) }}</div>
@@ -2088,6 +2166,20 @@ onBeforeUnmount(() => {
 .notice-pill-leave-to {
   opacity: 0;
   transform: translate(-50%, -8px);
+}
+
+.inline-rename-input {
+  height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.16);
+  width: 100%;
+  min-width: 0;
+}
+
+.grid-rename-input {
+  margin-bottom: 4px;
 }
 
 .sub-bar {
