@@ -63,6 +63,8 @@ onBeforeUnmount(() => {
     ><img v-if="url" :src="url" alt="" /><FileIcon
       v-else
       :kind="file.category"
+      :filename="file.name"
+      :mime-type="file.mimeType"
       :size="38"
   /></span>
 </template>
