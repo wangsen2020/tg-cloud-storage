@@ -10,6 +10,7 @@ import {
   importSnapshot,
   permanentlyDeleteFile,
   queryFiles,
+  replaceFileChunks,
   restoreFile,
   trashFile
 } from '../src/storage/db';
@@ -85,6 +86,17 @@ describe('TgCloudDatabase (Dexie virtual drive)', () => {
     const afterRestore = await getSummaryCounts(testDb);
     expect(afterRestore.all).toBe(2);
     expect(afterRestore.trash).toBe(0);
+
+    const replaced = await replaceFileChunks(
+      docRecord.id!,
+      [{ index: 0, fileId: 'f1_v2', messageId: 21, size: 1024 * 700 }],
+      1024 * 700,
+      'application/pdf',
+      testDb
+    );
+    expect(replaced?.chunks[0].fileId).toBe('f1_v2');
+    const afterReplace = await getSummaryCounts(testDb);
+    expect(afterReplace.totalBytes).toBe(1024 * 700 + 1024 * 120);
 
     // Export and import into a fresh DB
     const snapshot = await exportSnapshot(testDb);
