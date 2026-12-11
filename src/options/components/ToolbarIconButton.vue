@@ -26,7 +26,9 @@ type ToolbarIcon =
   | 'close'
   | 'zoomIn'
   | 'zoomOut'
-  | 'zoomReset';
+  | 'zoomReset'
+  | 'moon'
+  | 'sun';
 
 defineProps<{
   icon: ToolbarIcon;
@@ -68,7 +70,9 @@ const paths: Record<ToolbarIcon, string> = {
   close: 'M18 6 6 18M6 6l12 12',
   zoomIn: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm10 2-4.35-4.35M11 8v6M8 11h6',
   zoomOut: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm10 2-4.35-4.35M8 11h6',
-  zoomReset: 'M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2m8-16h2a2 2 0 0 1 2 2v2m-4 12h2a2 2 0 0 0 2-2v-2M9 12h6'
+  zoomReset: 'M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2m8-16h2a2 2 0 0 1 2 2v2m-4 12h2a2 2 0 0 0 2-2v-2M9 12h6',
+  moon: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z',
+  sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0-15v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41'
 };
 </script>
 
@@ -116,6 +120,16 @@ const paths: Record<ToolbarIcon, string> = {
 .icon-button {
   width: 30px;
   padding: 0;
+}
+.icon-button.ctl-btn-primary {
+  background: var(--tg-surface, #ffffff);
+  border-color: var(--tg-border-strong, #d1d5db);
+  color: #0284c7;
+  font-weight: 500;
+}
+.icon-button.ctl-btn-primary:hover:not(:disabled) {
+  background: var(--tg-hover, #f3f4f6);
+  border-color: #0284c7;
 }
 .ctl-btn-success {
   background: #ecfdf5;
