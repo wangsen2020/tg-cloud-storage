@@ -18,6 +18,7 @@ import { DEFAULT_CONFIG, getConfig, saveConfig, subscribeConfig } from '../stora
 import {
   createEmptyStats,
   createFolder,
+  deleteFolder,
   listTrashedFiles,
   exportSnapshot,
   getFolderPath,
@@ -25,6 +26,8 @@ import {
   importSnapshot,
   listAllFolders,
   listFolders,
+  moveFiles,
+  moveFolders,
   permanentlyDeleteFile,
   queryFiles,
   renameFile,
@@ -33,6 +36,7 @@ import {
   restoreFile,
   trashFile
 } from '../storage/db';
+import { getCachedPreviewBlob, setCachedPreviewBlob } from '../storage/preview-cache';
 import { TelegramBotAdapter } from '../storage/adapters/telegram';
 import { resolveFileIconVariant } from '../shared/file-icon';
 import ToolbarIconButton from './components/ToolbarIconButton.vue';
@@ -40,8 +44,12 @@ import GridCover from './components/GridCover.vue';
 import { stageUpload, runUpload } from '../storage/uploads';
 import { db } from '../storage/db';
 import FileIcon from '../shared/FileIcon.vue';
+import LoadingSpinner from '../shared/LoadingSpinner.vue';
 import SettingsDrawer from './components/SettingsDrawer.vue';
+import AccountSettingsModal from './components/AccountSettingsModal.vue';
 import PreviewModal from './components/PreviewModal.vue';
+import MoveFolderModal from './components/MoveFolderModal.vue';
+import ContextMenu, { type ContextMenuItem } from './components/ContextMenu.vue';
 import UrlUploadModal from './components/UrlUploadModal.vue';
 import TransferToast from './components/TransferToast.vue';
 import OnboardingWizard from './components/OnboardingWizard.vue';
@@ -90,11 +98,15 @@ watch(viewMode, mode => {
 }, { flush: 'sync' });
 
 const selectedIds = ref<number[]>([]);
+const selectedFolderIds = ref<number[]>([]);
 const loading = ref(false);
 const draggingOver = ref(false);
+const internalDrag = ref<{ fileIds: number[]; folderIds: number[] } | null>(null);
+const dropTargetFolderId = ref<number | null>(null);
 const notice = ref<{ ok: boolean; text: string } | null>(null);
 
 const settingsOpen = ref(false);
+const accountModalOpen = ref(false);
 const urlModalOpen = ref(false);
 const urlUploading = ref(false);
 const forceOnboarding = ref(false);
@@ -106,18 +118,56 @@ const previewLoading = ref(false);
 const previewSaving = ref(false);
 const previewError = ref<string | null>(null);
 
+const moveModalOpen = ref(false);
+const moveTargetFileIds = ref<number[]>([]);
+const moveTargetFolderIds = ref<number[]>([]);
+const movingFiles = ref(false);
+
+const ctxMenu = ref<{
+  visible: boolean;
+  x: number;
+  y: number;
+  kind: 'file' | 'folder';
+  file?: CloudFileRecord;
+  folder?: CloudFolderRecord;
+}>({
+  visible: false,
+  x: 0,
+  y: 0,
+  kind: 'file'
+});
+
+const previewImages = computed(() => files.value.filter((f) => f.category === 'image'));
+const previewImageIndex = computed(() => {
+  if (!previewFile.value || previewFile.value.category !== 'image') return -1;
+  return previewImages.value.findIndex((f) => f.id === previewFile.value?.id);
+});
+const hasPrevPreview = computed(() => previewImageIndex.value > 0);
+const hasNextPreview = computed(
+  () => previewImageIndex.value >= 0 && previewImageIndex.value < previewImages.value.length - 1
+);
+
 const tasks = ref<TransferTask[]>([]);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const snapshotInputRef = ref<HTMLInputElement | null>(null);
 
 const totalPages = computed(() => Math.max(1, Math.ceil(totalFiles.value / pageSize)));
 const isConfigured = computed(() => Boolean(config.value.botToken && config.value.chatId));
+const telegramAccountName = computed(
+  () => config.value.accountName?.trim() || (config.value.chatId ? `TG (${config.value.chatId})` : '未绑定 Telegram')
+);
 const showOnboarding = computed(
   () => !wizardSkipped.value && (!isConfigured.value || forceOnboarding.value)
 );
-const allSelected = computed(
-  () => files.value.length > 0 && files.value.every((f) => f.id && selectedIds.value.includes(f.id))
-);
+const selectedCount = computed(() => selectedIds.value.length + selectedFolderIds.value.length);
+const allSelected = computed(() => {
+  const totalSelectable = files.value.length + folders.value.length;
+  if (totalSelectable === 0) return false;
+  return (
+    files.value.every((f) => f.id && selectedIds.value.includes(f.id)) &&
+    folders.value.every((d) => d.id && selectedFolderIds.value.includes(d.id))
+  );
+});
 
 watch(settingsOpen, async open=>{if(open) allFolders.value=await listAllFolders()});
 let unsubscribeCfg: (() => void) | null = null;
@@ -183,6 +233,7 @@ async function refreshView() {
     breadcrumbs.value = pathChain;
 
     selectedIds.value = [];
+    selectedFolderIds.value = [];
   } finally {
     if(serial===viewSerial) loading.value = false;
   }
@@ -223,8 +274,10 @@ function openFolder(folderId: number) {
 function toggleSelectAll() {
   if (allSelected.value) {
     selectedIds.value = [];
+    selectedFolderIds.value = [];
   } else {
     selectedIds.value = files.value.map((f) => f.id!).filter(Boolean);
+    selectedFolderIds.value = folders.value.map((d) => d.id!).filter(Boolean);
   }
 }
 
@@ -233,6 +286,14 @@ function toggleRowSelect(id: number) {
     selectedIds.value = selectedIds.value.filter((x) => x !== id);
   } else {
     selectedIds.value = [...selectedIds.value, id];
+  }
+}
+
+function toggleFolderSelect(id: number) {
+  if (selectedFolderIds.value.includes(id)) {
+    selectedFolderIds.value = selectedFolderIds.value.filter((x) => x !== id);
+  } else {
+    selectedFolderIds.value = [...selectedFolderIds.value, id];
   }
 }
 
@@ -306,8 +367,30 @@ async function handleFileInputChange(ev: Event) {
   );
 }
 
+function handleWorkspaceDragOver(ev: DragEvent) {
+  if (internalDrag.value) {
+    draggingOver.value = false;
+    return;
+  }
+  if (ev.dataTransfer?.types?.includes('Files')) {
+    draggingOver.value = true;
+  }
+}
+
+function handleWorkspaceDragLeave(ev: DragEvent) {
+  const current = ev.currentTarget as HTMLElement | null;
+  const related = ev.relatedTarget as Node | null;
+  if (current && related && current.contains(related)) return;
+  draggingOver.value = false;
+}
+
 async function handleDrop(ev: DragEvent) {
   draggingOver.value = false;
+  if (internalDrag.value) {
+    internalDrag.value = null;
+    dropTargetFolderId.value = null;
+    return;
+  }
   const dropped = ev.dataTransfer?.files ? Array.from(ev.dataTransfer.files) : [];
   if (dropped.length === 0) return;
   await uploadBlobList(
@@ -317,6 +400,82 @@ async function handleDrop(ev: DragEvent) {
       mime: f.type || 'application/octet-stream'
     }))
   );
+}
+
+function startDragFile(ev: DragEvent, file: CloudFileRecord) {
+  if (activeNav.value === 'trash' || !file.id) {
+    ev.preventDefault();
+    return;
+  }
+  const payload = selectedIds.value.includes(file.id)
+    ? { fileIds: [...selectedIds.value], folderIds: [...selectedFolderIds.value] }
+    : { fileIds: [file.id], folderIds: [] };
+  internalDrag.value = payload;
+  if (ev.dataTransfer) {
+    ev.dataTransfer.effectAllowed = 'move';
+    ev.dataTransfer.setData('application/x-tgcloud-move', JSON.stringify(payload));
+  }
+}
+
+function startDragFolder(ev: DragEvent, folder: CloudFolderRecord) {
+  if (activeNav.value === 'trash' || !folder.id) {
+    ev.preventDefault();
+    return;
+  }
+  const payload = selectedFolderIds.value.includes(folder.id)
+    ? { fileIds: [...selectedIds.value], folderIds: [...selectedFolderIds.value] }
+    : { fileIds: [], folderIds: [folder.id] };
+  internalDrag.value = payload;
+  if (ev.dataTransfer) {
+    ev.dataTransfer.effectAllowed = 'move';
+    ev.dataTransfer.setData('application/x-tgcloud-move', JSON.stringify(payload));
+  }
+}
+
+function endInternalDrag() {
+  internalDrag.value = null;
+  dropTargetFolderId.value = null;
+}
+
+function canDropOnFolder(targetFolderId: number): boolean {
+  if (!internalDrag.value) return false;
+  if (internalDrag.value.folderIds.includes(targetFolderId)) return false;
+  if (targetFolderId === currentFolderId.value) return false;
+  return internalDrag.value.fileIds.length > 0 || internalDrag.value.folderIds.length > 0;
+}
+
+function handleFolderDragOver(ev: DragEvent, targetFolderId: number) {
+  if (!canDropOnFolder(targetFolderId)) return;
+  ev.preventDefault();
+  if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+  dropTargetFolderId.value = targetFolderId;
+}
+
+function handleFolderDragLeave(ev: DragEvent, targetFolderId: number) {
+  const current = ev.currentTarget as HTMLElement | null;
+  const related = ev.relatedTarget as Node | null;
+  if (current && related && current.contains(related)) return;
+  if (dropTargetFolderId.value === targetFolderId) {
+    dropTargetFolderId.value = null;
+  }
+}
+
+async function handleFolderDrop(ev: DragEvent, targetFolderId: number) {
+  const drag = internalDrag.value;
+  if (!drag || !canDropOnFolder(targetFolderId)) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  internalDrag.value = null;
+  dropTargetFolderId.value = null;
+  try {
+    const movedFilesCount = await moveFiles(drag.fileIds, targetFolderId);
+    const movedFoldersCount = await moveFolders(drag.folderIds, targetFolderId);
+    const totalMoved = movedFilesCount + movedFoldersCount;
+    await refreshView();
+    showNotice(true, totalMoved > 0 ? `已移动 ${totalMoved} 项到目标文件夹` : '所选项已在目标文件夹中');
+  } catch (err) {
+    showNotice(false, err instanceof Error ? err.message : '移动失败');
+  }
 }
 
 async function handleUrlUploadSubmit(payload: { url: string; filename?: string }) {
@@ -371,6 +530,170 @@ async function handleRenameFolder(folder: CloudFolderRecord) {
   }
 }
 
+async function handleDeleteFolder(folder: CloudFolderRecord) {
+  if (!folder.id || !window.confirm(`确认删除空文件夹「${folder.name}」吗？`)) return;
+  try {
+    await deleteFolder(folder.id);
+    await refreshView();
+    showNotice(true, `已删除文件夹「${folder.name}」`);
+  } catch (err) {
+    showNotice(false, err instanceof Error ? err.message : '删除文件夹失败');
+  }
+}
+
+async function openMoveModal(fileIds: number[], folderIds: number[] = []) {
+  if (fileIds.length === 0 && folderIds.length === 0) return;
+  moveTargetFileIds.value = [...fileIds];
+  moveTargetFolderIds.value = [...folderIds];
+  allFolders.value = await listAllFolders();
+  moveModalOpen.value = true;
+}
+
+async function handleMoveConfirm(targetFolderId: number) {
+  if (
+    movingFiles.value ||
+    (moveTargetFileIds.value.length === 0 && moveTargetFolderIds.value.length === 0)
+  ) {
+    return;
+  }
+  movingFiles.value = true;
+  try {
+    const movedFilesCount = await moveFiles(moveTargetFileIds.value, targetFolderId);
+    const movedFoldersCount = await moveFolders(moveTargetFolderIds.value, targetFolderId);
+    const totalMoved = movedFilesCount + movedFoldersCount;
+    moveModalOpen.value = false;
+    await refreshView();
+    showNotice(true, totalMoved > 0 ? `已移动 ${totalMoved} 项到目标文件夹` : '所选项已在目标文件夹中');
+  } catch (err) {
+    showNotice(false, err instanceof Error ? err.message : '移动失败');
+  } finally {
+    movingFiles.value = false;
+  }
+}
+
+function openFileContextMenu(ev: MouseEvent, file: CloudFileRecord) {
+  if (!file.id) return;
+  if (!selectedIds.value.includes(file.id)) {
+    selectedIds.value = [file.id];
+    selectedFolderIds.value = [];
+  }
+  ctxMenu.value = {
+    visible: true,
+    x: ev.clientX,
+    y: ev.clientY,
+    kind: 'file',
+    file
+  };
+}
+
+function openFolderContextMenu(ev: MouseEvent, folder: CloudFolderRecord) {
+  if (!folder.id) return;
+  if (!selectedFolderIds.value.includes(folder.id)) {
+    selectedIds.value = [];
+    selectedFolderIds.value = [folder.id];
+  }
+  ctxMenu.value = {
+    visible: true,
+    x: ev.clientX,
+    y: ev.clientY,
+    kind: 'folder',
+    folder
+  };
+}
+
+const ctxMenuItems = computed<ContextMenuItem[]>(() => {
+  if (!ctxMenu.value.visible) return [];
+  const isTrash = activeNav.value === 'trash';
+  if (selectedCount.value > 1) {
+    if (isTrash) {
+      return [{ key: 'batch-restore', label: `恢复选中 (${selectedIds.value.length} 项)` }];
+    }
+    const items: ContextMenuItem[] = [
+      { key: 'move-selected', label: `移动到 (${selectedCount.value} 项)` }
+    ];
+    if (selectedIds.value.length > 0) {
+      items.push({
+        key: 'batch-trash',
+        label: `移入回收站 (${selectedIds.value.length} 项)`,
+        danger: true,
+        dividerBefore: true
+      });
+    }
+    return items;
+  }
+
+  if (ctxMenu.value.kind === 'folder' && ctxMenu.value.folder) {
+    return [
+      { key: 'open', label: '打开' },
+      { key: 'move', label: '移动到' },
+      { key: 'rename', label: '重命名' },
+      { key: 'delete-folder', label: '删除空文件夹', danger: true, dividerBefore: true }
+    ];
+  }
+
+  if (ctxMenu.value.kind === 'file' && ctxMenu.value.file) {
+    if (isTrash) {
+      return [
+        { key: 'restore', label: '恢复' },
+        { key: 'hard-delete', label: '彻底删除', danger: true, dividerBefore: true }
+      ];
+    }
+    return [
+      { key: 'preview', label: '预览' },
+      { key: 'download', label: '下载' },
+      { key: 'move', label: '移动到' },
+      { key: 'rename', label: '重命名' },
+      { key: 'trash', label: '删除', danger: true, dividerBefore: true }
+    ];
+  }
+
+  return [];
+});
+
+function handleContextMenuSelect(key: string) {
+  const { kind, file, folder } = ctxMenu.value;
+  ctxMenu.value.visible = false;
+  if (key === 'move-selected') {
+    void openMoveModal(selectedIds.value, selectedFolderIds.value);
+    return;
+  }
+  if (key === 'batch-trash') {
+    void handleBatchTrash();
+    return;
+  }
+  if (key === 'batch-restore') {
+    void handleBatchRestore();
+    return;
+  }
+  if (kind === 'folder' && folder) {
+    if (key === 'open') openFolder(folder.id!);
+    else if (key === 'move') void openMoveModal([], [folder.id!]);
+    else if (key === 'rename') void handleRenameFolder(folder);
+    else if (key === 'delete-folder') void handleDeleteFolder(folder);
+    return;
+  }
+  if (kind === 'file' && file) {
+    if (key === 'preview') void handlePreview(file);
+    else if (key === 'download') void handleDownload(file);
+    else if (key === 'move') void openMoveModal([file.id!], []);
+    else if (key === 'rename') void handleRenameFile(file);
+    else if (key === 'trash') void handleTrashFile(file);
+    else if (key === 'restore') void handleRestoreFile(file);
+    else if (key === 'hard-delete') void handleHardDelete(file);
+  }
+}
+
+async function handleCreateFolderInMoveModal(payload: { parentId: number; name: string }) {
+  try {
+    await createFolder(payload.parentId, payload.name);
+    allFolders.value = await listAllFolders();
+    await refreshView();
+    showNotice(true, `已创建文件夹「${payload.name}」`);
+  } catch (err) {
+    showNotice(false, err instanceof Error ? err.message : '创建文件夹失败');
+  }
+}
+
 async function handleRenameFile(file: CloudFileRecord) {
   const next = window.prompt('重命名文件', file.name);
   if (!next || next.trim() === file.name) return;
@@ -380,19 +703,52 @@ async function handleRenameFile(file: CloudFileRecord) {
 
 async function handlePreview(file: CloudFileRecord) {
   previewFile.value = file;
-  previewBlob.value = null;
   previewError.value = null;
+
+  try {
+    const cached = await getCachedPreviewBlob(file);
+    if (cached) {
+      if (previewFile.value?.id === file.id) {
+        previewBlob.value = cached;
+        previewLoading.value = false;
+      }
+      return;
+    }
+  } catch {
+    // Fall back to remote fetch if cache lookup fails.
+  }
+
+  previewBlob.value = null;
   previewLoading.value = true;
   try {
     const adapter = new TelegramBotAdapter(config.value);
-    const blob=await adapter.downloadChunks(file.chunks,file.mimeType);
-    void rememberCover(file,blob).catch(()=>{});
-    if(previewFile.value?.id===file.id) previewBlob.value=blob;
+    const blob = await adapter.downloadChunks(file.chunks, file.mimeType);
+    void setCachedPreviewBlob(file, blob).catch(() => {});
+    void rememberCover(file, blob).catch(() => {});
+    if (previewFile.value?.id === file.id) {
+      previewBlob.value = blob;
+    }
   } catch (err) {
-    previewError.value = err instanceof Error ? err.message : '拉取文件分片失败';
+    if (previewFile.value?.id === file.id) {
+      previewError.value = err instanceof Error ? err.message : '拉取文件分片失败';
+    }
   } finally {
-    previewLoading.value = false;
+    if (previewFile.value?.id === file.id) {
+      previewLoading.value = false;
+    }
   }
+}
+
+function handlePreviewPrev() {
+  if (!hasPrevPreview.value) return;
+  const target = previewImages.value[previewImageIndex.value - 1];
+  if (target) void handlePreview(target);
+}
+
+function handlePreviewNext() {
+  if (!hasNextPreview.value) return;
+  const target = previewImages.value[previewImageIndex.value + 1];
+  if (target) void handlePreview(target);
 }
 
 async function handleSaveEditedFile(payload: {
@@ -447,6 +803,7 @@ async function handleSaveEditedFile(payload: {
     if (updated && previewFile.value?.id === payload.file.id) {
       previewFile.value = updated;
       previewBlob.value = payload.blob;
+      void setCachedPreviewBlob(updated, payload.blob).catch(() => {});
     }
 
     upsertTask({
@@ -737,15 +1094,17 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="h-row">
-        <span class="conn-pill" :class="isConfigured ? 'conn-ok' : 'conn-warn'">
-          {{ isConfigured ? 'Telegram 私有频道已绑定' : '未配置 Telegram Bot' }}
-        </span>
-        <button type="button" class="ctl-btn" @click="openOnboarding">新手引导</button>
-        <button type="button" class="ctl-btn" @click="openGuidePage">使用教程</button>
-        <button type="button" class="ctl-btn" @click="triggerImportSnapshot">导入索引</button>
-        <button type="button" class="ctl-btn ctl-btn-primary" @click="settingsOpen = true">
-          存储配置
-        </button>
+        <ToolbarIconButton
+          :icon="isConfigured ? 'connected' : 'disconnected'"
+          :label="isConfigured ? 'Telegram 私有频道已绑定' : '未配置 Telegram Bot'"
+          :success="isConfigured"
+          :warn="!isConfigured"
+          @click="settingsOpen = true"
+        />
+        <ToolbarIconButton icon="onboarding" label="新手引导" @click="openOnboarding" />
+        <ToolbarIconButton icon="guide" label="使用教程" @click="openGuidePage" />
+        <ToolbarIconButton icon="import" label="导入索引" @click="triggerImportSnapshot" />
+        <ToolbarIconButton icon="settings" label="存储配置" primary @click="settingsOpen = true" />
       </div>
     </header>
 
@@ -774,7 +1133,18 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="pool-card">
-          <div class="pool-title">存储空间</div>
+          <div class="account-head">
+            <div class="account-info">
+              <span class="account-dot" :class="isConfigured ? 'dot-ok' : 'dot-warn'" />
+              <span class="account-name" :title="telegramAccountName">{{ telegramAccountName }}</span>
+            </div>
+            <ToolbarIconButton
+              icon="settings"
+              label="账号与云存储设置"
+              tip-placement="top"
+              @click="accountModalOpen = true"
+            />
+          </div>
           <div class="pool-row">
             <span class="pool-name">Telegram 频道</span>
             <span class="pool-cap">∞ 无限</span>
@@ -785,11 +1155,6 @@ onBeforeUnmount(() => {
           <div class="pool-meta">
             已索引 {{ stats.all }} 个文件 · {{ formatBytes(stats.totalBytes) }}
           </div>
-          <div class="pool-divider" />
-          <div class="pool-upcoming-title">扩展能力（规划中）</div>
-          <div class="pool-upcoming-item">Google Drive / OneDrive · 规划中</div>
-          <div class="pool-upcoming-item">Cloudflare R2 / WebDAV · 规划中</div>
-          <div class="pool-upcoming-item">Cloudflare Workers 分享 · 规划中</div>
         </div>
       </aside>
 
@@ -804,8 +1169,8 @@ onBeforeUnmount(() => {
       <main
         v-else
         class="workspace"
-        @dragover.prevent="draggingOver = true"
-        @dragleave.prevent="draggingOver = false"
+        @dragover="handleWorkspaceDragOver"
+        @dragleave="handleWorkspaceDragLeave"
         @drop.prevent="handleDrop"
       >
         <!-- Toolbar -->
@@ -888,7 +1253,11 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 class="ctl-btn crumb-btn"
+                :class="{ 'folder-drop-target': dropTargetFolderId === 0 }"
                 @click="openFolder(0)"
+                @dragover="handleFolderDragOver($event, 0)"
+                @dragleave="handleFolderDragLeave($event, 0)"
+                @drop="handleFolderDrop($event, 0)"
               >
                 全部文件
               </button>
@@ -897,7 +1266,11 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   class="ctl-btn crumb-btn"
+                  :class="{ 'folder-drop-target': dropTargetFolderId === item.id }"
                   @click="openFolder(item.id!)"
+                  @dragover="handleFolderDragOver($event, item.id!)"
+                  @dragleave="handleFolderDragLeave($event, item.id!)"
+                  @drop="handleFolderDrop($event, item.id!)"
                 >
                   {{ item.name }}
                 </button>
@@ -908,24 +1281,35 @@ onBeforeUnmount(() => {
             </span>
           </div>
 
-          <div v-if="selectedIds.length > 0" class="h-row">
-            <span class="ctl-label">已选 {{ selectedIds.length }} 项</span>
-            <button
-              v-if="activeNav !== 'trash'"
-              type="button"
-              class="ctl-btn ctl-btn-danger"
-              @click="handleBatchTrash"
-            >
-              批量移入回收站
-            </button>
-            <button
-              v-else
-              type="button"
-              class="ctl-btn ctl-btn-primary"
-              @click="handleBatchRestore"
-            >
-              批量恢复
-            </button>
+          <div class="h-row">
+            <label v-if="viewMode === 'grid' && (files.length > 0 || folders.length > 0)" class="ctl-label grid-select-all">
+              <input type="checkbox" :checked="allSelected" @change="toggleSelectAll" />
+              <span>全选本页</span>
+            </label>
+            <template v-if="selectedCount > 0">
+              <span class="ctl-label">已选 {{ selectedCount }} 项</span>
+              <ToolbarIconButton
+                v-if="activeNav !== 'trash'"
+                icon="move"
+                label="移动到文件夹"
+                primary
+                @click="openMoveModal(selectedIds, selectedFolderIds)"
+              />
+              <ToolbarIconButton
+                v-if="activeNav !== 'trash' && selectedIds.length > 0"
+                icon="delete"
+                label="批量移入回收站"
+                danger
+                @click="handleBatchTrash"
+              />
+              <ToolbarIconButton
+                v-else-if="activeNav === 'trash' && selectedIds.length > 0"
+                icon="restore"
+                label="批量恢复"
+                primary
+                @click="handleBatchRestore"
+              />
+            </template>
           </div>
         </div>
 
@@ -936,7 +1320,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-if="loading && files.length === 0 && folders.length === 0" class="empty-box">
-            正在加载云盘数据...
+            <LoadingSpinner label="正在加载云盘数据..." />
           </div>
 
           <div v-else-if="files.length === 0 && folders.length === 0" class="empty-box">
@@ -964,8 +1348,25 @@ onBeforeUnmount(() => {
               v-for="folder in folders"
               :key="`dir_${folder.id}`"
               class="table-row folder-row"
+              :class="{
+                'row-selected': selectedFolderIds.includes(folder.id!),
+                'folder-drop-target': dropTargetFolderId === folder.id
+              }"
+              draggable="true"
+              @dragstart="startDragFolder($event, folder)"
+              @dragend="endInternalDrag"
+              @dragover="handleFolderDragOver($event, folder.id!)"
+              @dragleave="handleFolderDragLeave($event, folder.id!)"
+              @drop="handleFolderDrop($event, folder.id!)"
+              @contextmenu.prevent="openFolderContextMenu($event, folder)"
             >
-              <div class="col-check" />
+              <div class="col-check">
+                <input
+                  type="checkbox"
+                  :checked="selectedFolderIds.includes(folder.id!)"
+                  @change="toggleFolderSelect(folder.id!)"
+                />
+              </div>
               <div class="col-name clickable-name" @click="openFolder(folder.id!)">
                 <FileIcon kind="folder" :size="20" class="row-icon" />
                 <span class="name-text">{{ folder.name }}</span>
@@ -975,7 +1376,9 @@ onBeforeUnmount(() => {
               <div class="col-time">{{ formatDateTime(folder.updatedAt) }}</div>
               <div class="col-ops h-row">
                 <ToolbarIconButton icon="open" label="打开" @click="openFolder(folder.id!)" />
+                <ToolbarIconButton icon="move" label="移动到" @click="openMoveModal([], [folder.id!])" />
                 <ToolbarIconButton icon="rename" label="重命名" @click="handleRenameFolder(folder)" />
+                <ToolbarIconButton icon="delete" label="删除空文件夹" danger @click="handleDeleteFolder(folder)" />
               </div>
             </div>
 
@@ -984,6 +1387,11 @@ onBeforeUnmount(() => {
               v-for="file in files"
               :key="`file_${file.id}`"
               class="table-row"
+              :class="{ 'row-selected': selectedIds.includes(file.id!) }"
+              :draggable="activeNav !== 'trash'"
+              @dragstart="startDragFile($event, file)"
+              @dragend="endInternalDrag"
+              @contextmenu.prevent="openFileContextMenu($event, file)"
             >
               <div class="col-check">
                 <input
@@ -1012,6 +1420,7 @@ onBeforeUnmount(() => {
                 <template v-if="activeNav !== 'trash'">
                   <ToolbarIconButton icon="preview" label="预览" @click="handlePreview(file)" />
                   <ToolbarIconButton icon="download" label="下载" @click="handleDownload(file)" />
+                  <ToolbarIconButton icon="move" label="移动到" @click="openMoveModal([file.id!])" />
                   <ToolbarIconButton icon="rename" label="重命名" @click="handleRenameFile(file)" />
                   <ToolbarIconButton icon="delete" label="删除" danger @click="handleTrashFile(file)" />
                 </template>
@@ -1041,7 +1450,25 @@ onBeforeUnmount(() => {
               v-for="folder in folders"
               :key="`gdir_${folder.id}`"
               class="grid-card"
+              :class="{
+                'grid-card-selected': selectedFolderIds.includes(folder.id!),
+                'folder-drop-target': dropTargetFolderId === folder.id
+              }"
+              draggable="true"
+              @dragstart="startDragFolder($event, folder)"
+              @dragend="endInternalDrag"
+              @dragover="handleFolderDragOver($event, folder.id!)"
+              @dragleave="handleFolderDragLeave($event, folder.id!)"
+              @drop="handleFolderDrop($event, folder.id!)"
+              @contextmenu.prevent="openFolderContextMenu($event, folder)"
             >
+              <label class="grid-check-wrap" @click.stop>
+                <input
+                  type="checkbox"
+                  :checked="selectedFolderIds.includes(folder.id!)"
+                  @change="toggleFolderSelect(folder.id!)"
+                />
+              </label>
               <div class="grid-icon-box dir-box" @click="openFolder(folder.id!)">
                 <FileIcon kind="folder" :size="38" />
               </div>
@@ -1051,7 +1478,9 @@ onBeforeUnmount(() => {
               <div class="grid-sub">文件夹</div>
               <div class="h-row grid-actions">
                 <ToolbarIconButton icon="open" label="打开" @click="openFolder(folder.id!)" />
+                <ToolbarIconButton icon="move" label="移动到" @click="openMoveModal([], [folder.id!])" />
                 <ToolbarIconButton icon="rename" label="重命名" @click="handleRenameFolder(folder)" />
+                <ToolbarIconButton icon="delete" label="删除空文件夹" danger @click="handleDeleteFolder(folder)" />
               </div>
             </div>
 
@@ -1059,7 +1488,19 @@ onBeforeUnmount(() => {
               v-for="file in files"
               :key="`gfile_${file.id}`"
               class="grid-card"
+              :class="{ 'grid-card-selected': selectedIds.includes(file.id!) }"
+              :draggable="activeNav !== 'trash'"
+              @dragstart="startDragFile($event, file)"
+              @dragend="endInternalDrag"
+              @contextmenu.prevent="openFileContextMenu($event, file)"
             >
+              <label class="grid-check-wrap" @click.stop>
+                <input
+                  type="checkbox"
+                  :checked="selectedIds.includes(file.id!)"
+                  @change="toggleRowSelect(file.id!)"
+                />
+              </label>
               <div
                 class="grid-icon-box"
                 :class="[`type-${file.category}`, `fmt-${resolveFileIconVariant(file.category, file.name, file.mimeType)}`]"
@@ -1075,6 +1516,7 @@ onBeforeUnmount(() => {
                 <template v-if="activeNav !== 'trash'">
                   <ToolbarIconButton icon="preview" label="预览" @click="handlePreview(file)" />
                   <ToolbarIconButton icon="download" label="下载" @click="handleDownload(file)" />
+                  <ToolbarIconButton icon="move" label="移动到" @click="openMoveModal([file.id!])" />
                   <ToolbarIconButton icon="rename" label="重命名" @click="handleRenameFile(file)" />
                   <ToolbarIconButton icon="delete" label="删除" danger @click="handleTrashFile(file)" />
                 </template>
@@ -1126,11 +1568,39 @@ onBeforeUnmount(() => {
       @updated="(next) => (config = next)"
     />
 
+    <AccountSettingsModal
+      :visible="accountModalOpen"
+      :config="config"
+      @close="accountModalOpen = false"
+      @updated="(next) => (config = next)"
+    />
+
     <UrlUploadModal
       :visible="urlModalOpen"
       :uploading="urlUploading"
       @close="urlModalOpen = false"
       @submit="handleUrlUploadSubmit"
+    />
+
+    <MoveFolderModal
+      :visible="moveModalOpen"
+      :folders="allFolders"
+      :item-count="moveTargetFileIds.length + moveTargetFolderIds.length"
+      :current-folder-id="currentFolderId"
+      :exclude-folder-ids="moveTargetFolderIds"
+      :moving="movingFiles"
+      @close="moveModalOpen = false"
+      @confirm="handleMoveConfirm"
+      @create-folder="handleCreateFolderInMoveModal"
+    />
+
+    <ContextMenu
+      :visible="ctxMenu.visible"
+      :x="ctxMenu.x"
+      :y="ctxMenu.y"
+      :items="ctxMenuItems"
+      @select="handleContextMenuSelect"
+      @close="ctxMenu.visible = false"
     />
 
     <PreviewModal
@@ -1139,7 +1609,13 @@ onBeforeUnmount(() => {
       :loading="previewLoading"
       :saving="previewSaving"
       :error="previewError"
+      :has-prev="hasPrevPreview"
+      :has-next="hasNextPreview"
+      :nav-index="previewImageIndex"
+      :nav-total="previewImages.length"
       @close="previewFile = null"
+      @prev="handlePreviewPrev"
+      @next="handlePreviewNext"
       @download="handleDownload"
       @save-edited="handleSaveEditedFile"
     />
@@ -1285,10 +1761,43 @@ onBeforeUnmount(() => {
   margin-top: 10px;
 }
 
-.pool-title {
+.account-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.account-info {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  margin-right: 8px;
+}
+
+.account-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  margin-right: 6px;
+}
+
+.dot-ok {
+  background: #10b981;
+}
+
+.dot-warn {
+  background: #f59e0b;
+}
+
+.account-name {
   font-weight: 600;
   color: #111827;
-  margin-bottom: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pool-row {
@@ -1486,6 +1995,16 @@ onBeforeUnmount(() => {
   background: #f8fafc;
 }
 
+.table-row.row-selected {
+  background: #f0f9ff;
+}
+
+.folder-drop-target {
+  background: #e0f2fe !important;
+  outline: 2px dashed #06a7ff;
+  outline-offset: -2px;
+}
+
 .table-head {
   background: #f9fafb;
   font-weight: 600;
@@ -1601,11 +2120,19 @@ onBeforeUnmount(() => {
 }
 
 .col-ops {
-  width: 150px;
+  width: 190px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
+}
+
+.grid-select-all {
+  cursor: pointer;
+}
+
+.grid-select-all input {
+  margin-right: 6px;
 }
 
 .grid-wrap {
@@ -1614,7 +2141,8 @@ onBeforeUnmount(() => {
 }
 
 .grid-card {
-  width: 186px;
+  position: relative;
+  width: 210px;
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   padding: 10px;
@@ -1622,6 +2150,27 @@ onBeforeUnmount(() => {
   background: #ffffff;
   display: flex;
   flex-direction: column;
+}
+
+.grid-card.grid-card-selected {
+  border-color: #06a7ff;
+  background: #f0f9ff;
+}
+
+.grid-check-wrap {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #d1d5db;
+  cursor: pointer;
 }
 
 .grid-card:hover {

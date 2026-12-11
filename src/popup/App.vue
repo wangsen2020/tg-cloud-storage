@@ -11,6 +11,7 @@ import type { RuntimeResponse, SniffResourcesResult } from '../shared/messages';
 import { DEFAULT_CONFIG, getConfig } from '../storage/config';
 import { listAllFolders } from '../storage/db';
 import FileIcon from '../shared/FileIcon.vue';
+import LoadingSpinner from '../shared/LoadingSpinner.vue';
 
 type FilterTab = 'all' | 'image' | 'video' | 'document';
 
@@ -339,7 +340,7 @@ onMounted(async () => {
     <!-- Resource List -->
     <div class="res-list">
       <div v-if="sniffing && filteredResources.length === 0" class="empty-msg">
-        正在扫描当前网页图片、视频与文档链接...
+        <LoadingSpinner :size="28" label="正在扫描当前网页图片、视频与文档链接..." />
       </div>
       <div v-else-if="filteredResources.length === 0" class="empty-msg">
         未嗅探到可上传的图片、视频或文档资源。

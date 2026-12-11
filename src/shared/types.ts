@@ -1,6 +1,18 @@
 export type FileCategory = 'image' | 'video' | 'document' | 'audio' | 'other';
 export type FileStatus = 'active' | 'trashed';
-export type StorageProviderId = 'telegram';
+export type StorageProviderId = 'telegram' | 'google-drive' | 'onedrive' | 'cloudflare-r2' | 'webdav';
+
+export interface CloudAccountRecord {
+  id: string;
+  provider: StorageProviderId;
+  displayName: string;
+  enabled: boolean;
+  status: 'connected' | 'unconfigured' | 'planned';
+  credentials?: Record<string, string>;
+  quotaText?: string;
+  createdAt: number;
+  updatedAt: number;
+}
 
 export interface ChunkRef {
   index: number;
@@ -18,6 +30,7 @@ export interface CloudFileRecord {
   category: FileCategory;
   status: FileStatus;
   provider: StorageProviderId;
+  accountId?: string;
   chunks: ChunkRef[];
   thumbFileId?: string;
   coverMessageId?: number;
@@ -57,6 +70,7 @@ export interface TgConfig {
   chatId: string;
   chunkSizeMB: number;
   defaultFolderId: number;
+  accountName?: string;
   lastSyncAt?: number;
   lastSyncFileId?: string;
 }

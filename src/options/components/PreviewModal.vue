@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { formatBytes, type CloudFileRecord } from '../../shared/types';
+import LoadingSpinner from '../../shared/LoadingSpinner.vue';
 
 const ExcelEditorPane = defineAsyncComponent(() => import('./ExcelEditorPane.vue'));
 const WordEditorPane = defineAsyncComponent(() => import('./WordEditorPane.vue'));
@@ -13,10 +14,16 @@ const props = defineProps<{
   loading: boolean;
   saving?: boolean;
   error: string | null;
+  hasPrev?: boolean;
+  hasNext?: boolean;
+  navIndex?: number;
+  navTotal?: number;
 }>();
 
 const emit = defineEmits<{
   (e: 'close'): void;
+  (e: 'prev'): void;
+  (e: 'next'): void;
   (e: 'download', file: CloudFileRecord): void;
   (e: 'save-edited', payload: { file: CloudFileRecord; blob: Blob; mimeType: string }): void;
 }>();
@@ -32,6 +39,95 @@ const wordPaneRef = ref<{
 } | null>(null);
 const markdownPaneRef = ref<{ exportBlob: () => { blob: Blob; mimeType: string } } | null>(null);
 const textPaneRef = ref<{ exportBlob: () => { blob: Blob; mimeType: string } } | null>(null);
+
+// Image zoom & pan state
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 5;
+const zoomScale = ref(1);
+const panX = ref(0);
+const panY = ref(0);
+const isDragging = ref(false);
+let dragStartX = 0;
+let dragStartY = 0;
+let panStartX = 0;
+let panStartY = 0;
+let activePointerId: number | null = null;
+
+function resetZoom() {
+  zoomScale.value = 1;
+  panX.value = 0;
+  panY.value = 0;
+  isDragging.value = false;
+  activePointerId = null;
+}
+
+function clampZoom(next: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(next * 100) / 100));
+}
+
+function zoomIn() {
+  zoomScale.value = clampZoom(zoomScale.value + 0.25);
+}
+
+function zoomOut() {
+  zoomScale.value = clampZoom(zoomScale.value - 0.25);
+  if (zoomScale.value <= 1) {
+    panX.value = 0;
+    panY.value = 0;
+  }
+}
+
+function handleImageWheel(ev: WheelEvent) {
+  const delta = ev.deltaY < 0 ? 0.2 : -0.2;
+  const next = clampZoom(zoomScale.value + delta);
+  zoomScale.value = next;
+  if (next <= 1) {
+    panX.value = 0;
+    panY.value = 0;
+  }
+}
+
+function toggleDoubleClickZoom() {
+  if (zoomScale.value > 1.05) {
+    resetZoom();
+  } else {
+    zoomScale.value = 2;
+  }
+}
+
+function handlePointerDown(ev: PointerEvent) {
+  if (ev.button !== 0) return;
+  const target = ev.currentTarget as HTMLElement | null;
+  if (!target) return;
+  activePointerId = ev.pointerId;
+  isDragging.value = true;
+  dragStartX = ev.clientX;
+  dragStartY = ev.clientY;
+  panStartX = panX.value;
+  panStartY = panY.value;
+  target.setPointerCapture?.(ev.pointerId);
+}
+
+function handlePointerMove(ev: PointerEvent) {
+  if (!isDragging.value || activePointerId !== ev.pointerId) return;
+  panX.value = panStartX + (ev.clientX - dragStartX);
+  panY.value = panStartY + (ev.clientY - dragStartY);
+}
+
+function handlePointerUp(ev: PointerEvent) {
+  if (activePointerId !== ev.pointerId) return;
+  const target = ev.currentTarget as HTMLElement | null;
+  target?.releasePointerCapture?.(ev.pointerId);
+  isDragging.value = false;
+  activePointerId = null;
+}
+
+const imageTransformStyle = computed(() => ({
+  transform: `translate(${panX.value}px, ${panY.value}px) scale(${zoomScale.value})`,
+  cursor: isDragging.value ? 'grabbing' : 'grab'
+}));
+
+const zoomPercent = computed(() => `${Math.round(zoomScale.value * 100)}%`);
 
 function revokeCurrentUrl() {
   if (objectUrl.value) {
@@ -93,7 +189,10 @@ const isPdf = computed(
 watch(
   () => props.file?.id,
   () => {
-    isFullscreen.value = false;
+    resetZoom();
+    if (!props.file) {
+      isFullscreen.value = false;
+    }
   }
 );
 
@@ -101,6 +200,7 @@ watch(
   () => props.blob,
   async (nextBlob) => {
     revokeCurrentUrl();
+    resetZoom();
     textContent.value = '';
     editorError.value = null;
     dirty.value = false;
@@ -110,7 +210,51 @@ watch(
   { immediate: true }
 );
 
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return target.isContentEditable;
+}
+
+function handleKeydown(ev: KeyboardEvent) {
+  if (!props.file) return;
+  if (ev.key === 'Escape') {
+    ev.preventDefault();
+    emit('close');
+    return;
+  }
+  if (isTypingTarget(ev.target)) return;
+  if (!isImage.value) return;
+
+  if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') {
+    if (props.hasPrev) {
+      ev.preventDefault();
+      emit('prev');
+    }
+  } else if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') {
+    if (props.hasNext) {
+      ev.preventDefault();
+      emit('next');
+    }
+  } else if (ev.key === '+' || ev.key === '=') {
+    ev.preventDefault();
+    zoomIn();
+  } else if (ev.key === '-' || ev.key === '_') {
+    ev.preventDefault();
+    zoomOut();
+  } else if (ev.key === '0') {
+    ev.preventDefault();
+    resetZoom();
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown);
+});
+
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleKeydown);
   revokeCurrentUrl();
 });
 
@@ -160,6 +304,9 @@ async function handleSaveClick() {
         <div class="h-row preview-title-wrap">
           <h3 class="modal-title preview-name" :title="file.name">{{ file.name }}</h3>
           <span class="meta-badge">{{ formatBytes(file.size) }}</span>
+          <span v-if="isImage && navTotal && navTotal > 0" class="meta-badge">
+            {{ (navIndex ?? 0) + 1 }} / {{ navTotal }}
+          </span>
           <span v-if="dirty" class="meta-badge meta-dirty">未保存修改</span>
         </div>
         <div class="h-row">
@@ -193,8 +340,24 @@ async function handleSaveClick() {
 
       <div v-if="editorError" class="editor-error-bar">{{ editorError }}</div>
 
-      <div class="preview-body">
-        <div v-if="loading" class="preview-state">正在从 Telegram 拉取并合并分片...</div>
+      <div class="preview-body" :class="{ 'preview-body-image': isImage }">
+        <button
+          v-if="isImage && (hasPrev || hasNext)"
+          type="button"
+          class="nav-arrow nav-arrow-prev"
+          :disabled="!hasPrev"
+          aria-label="上一张"
+          title="上一张 (← / ↑)"
+          @click="emit('prev')"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </button>
+
+        <div v-if="loading" class="preview-state">
+          <LoadingSpinner label="正在从 Telegram 拉取并合并分片..." />
+        </div>
         <div v-else-if="error" class="preview-state preview-error">{{ error }}</div>
         <template v-else-if="objectUrl && blob">
           <ExcelEditorPane
@@ -229,7 +392,31 @@ async function handleSaveClick() {
             @dirty="dirty = true"
             @error="(msg) => (editorError = msg)"
           />
-          <img v-else-if="isImage" :src="objectUrl" :alt="file.name" class="preview-media" />
+          <div
+            v-else-if="isImage"
+            class="image-stage"
+            @wheel.prevent="handleImageWheel"
+            @dblclick="toggleDoubleClickZoom"
+          >
+            <img
+              :src="objectUrl"
+              :alt="file.name"
+              draggable="false"
+              class="preview-media preview-image"
+              :class="{ 'is-dragging': isDragging }"
+              :style="imageTransformStyle"
+              @pointerdown="handlePointerDown"
+              @pointermove="handlePointerMove"
+              @pointerup="handlePointerUp"
+              @pointercancel="handlePointerUp"
+            />
+            <div class="zoom-bar h-row" @dblclick.stop>
+              <button type="button" class="ctl-btn zoom-btn" title="缩小 (-)" @click="zoomOut">-</button>
+              <span class="ctl-label zoom-percent">{{ zoomPercent }}</span>
+              <button type="button" class="ctl-btn zoom-btn" title="放大 (+)" @click="zoomIn">+</button>
+              <button type="button" class="ctl-btn zoom-btn" title="重置缩放 (0)" @click="resetZoom">1:1</button>
+            </div>
+          </div>
           <video v-else-if="isVideo" :src="objectUrl" controls class="preview-media" />
           <audio v-else-if="isAudio" :src="objectUrl" controls class="preview-audio" />
           <iframe v-else-if="isPdf" :src="objectUrl" class="preview-frame" title="PDF 预览" />
@@ -238,6 +425,20 @@ async function handleSaveClick() {
             当前文件格式暂不支持浏览器内嵌预览，请点击右上角“下载到本地”。
           </div>
         </template>
+
+        <button
+          v-if="isImage && (hasPrev || hasNext)"
+          type="button"
+          class="nav-arrow nav-arrow-next"
+          :disabled="!hasNext"
+          aria-label="下一张"
+          title="下一张 (→ / ↓)"
+          @click="emit('next')"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
       </div>
     </div>
   </div>
@@ -317,6 +518,7 @@ async function handleSaveClick() {
 }
 
 .preview-body {
+  position: relative;
   flex: 1;
   min-height: 360px;
   height: 68vh;
@@ -330,11 +532,101 @@ async function handleSaveClick() {
   padding: 10px;
 }
 
+.preview-body.preview-body-image {
+  overflow: hidden;
+  align-items: center;
+}
+
+.image-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  touch-action: none;
+}
+
 .preview-media {
   max-width: 100%;
   max-height: 68vh;
   align-self: center;
   border-radius: 6px;
+}
+
+.preview-image {
+  transition: transform 0.08s ease-out;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.preview-image.is-dragging {
+  transition: none;
+}
+
+.nav-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 15;
+  width: 36px;
+  height: 48px;
+  border-radius: 8px;
+  border: 1px solid rgba(209, 213, 219, 0.9);
+  background: rgba(255, 255, 255, 0.88);
+  color: #1f2937;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.nav-arrow:hover:not(:disabled) {
+  background: #ffffff;
+  color: #06a7ff;
+  border-color: #06a7ff;
+}
+
+.nav-arrow:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.nav-arrow-prev {
+  left: 12px;
+}
+
+.nav-arrow-next {
+  right: 12px;
+}
+
+.zoom-bar {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 5px 10px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+}
+
+.zoom-btn {
+  padding: 0 8px;
+  min-width: 30px;
+}
+
+.zoom-percent {
+  min-width: 44px;
+  justify-content: center;
+  font-weight: 600;
+  color: #111827;
 }
 
 .preview-audio {
@@ -364,6 +656,10 @@ async function handleSaveClick() {
 }
 
 .preview-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
   color: #4b5563;
   padding: 20px;
   text-align: center;
