@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { ElInput } from 'element-plus';
 import {
   extractFilenameFromUrl,
   formatBytes,
@@ -1189,6 +1190,7 @@ function applyTheme(dark: boolean) {
   isDark.value = dark;
   if (typeof document !== 'undefined') {
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    document.documentElement.classList.toggle('dark', dark);
   }
 }
 
@@ -1275,10 +1277,10 @@ onBeforeUnmount(() => {
             :disabled="loading"
             @click="handleRefresh"
           />
-          <input
+          <el-input
             v-model="keyword"
-            type="text"
-            class="ctl-input top-search-input"
+            clearable
+            class="top-search-input"
             placeholder="搜索文件名..."
           />
         </div>
@@ -1963,6 +1965,7 @@ onBeforeUnmount(() => {
 
 .top-search-input {
   width: 240px;
+  --el-input-height: 30px;
 }
 
 .conn-pill {
