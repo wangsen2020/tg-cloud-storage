@@ -1,0 +1,114 @@
+{
+  "en": {
+    "lang": "en",
+    "ui": "en",
+    "title": "Your files.<br>Your Telegram.",
+    "lead": "Save from the web.<br>Keep everything in folders.",
+    "features": [
+      "Images, videos & documents",
+      "Preview and edit files",
+      "Free Chrome extension"
+    ],
+    "note": "Requires your own Telegram bot and private channel.",
+    "label": "English interface",
+    "cover": "Save web files to Telegram"
+  },
+  "pt-BR": {
+    "lang": "pt-BR",
+    "ui": "pt-BR",
+    "title": "Seus arquivos.<br>Seu Telegram.",
+    "lead": "Salve direto da web.<br>Organize tudo em pastas.",
+    "features": [
+      "Imagens, vídeos e documentos",
+      "Prévia e edição de arquivos",
+      "Extensão grátis para Chrome"
+    ],
+    "note": "Requer seu próprio bot e canal privado no Telegram.",
+    "label": "Interface em português do Brasil",
+    "cover": "Salve arquivos da web no Telegram"
+  },
+  "id": {
+    "lang": "id",
+    "ui": "id",
+    "title": "File Anda.<br>Telegram Anda.",
+    "lead": "Simpan langsung dari web.<br>Kelola semuanya dalam folder.",
+    "features": [
+      "Gambar, video, dan dokumen",
+      "Pratinjau dan edit file",
+      "Ekstensi Chrome gratis"
+    ],
+    "note": "Memerlukan bot dan channel pribadi Telegram Anda.",
+    "label": "Antarmuka bahasa Indonesia",
+    "cover": "Simpan file web ke Telegram"
+  },
+  "ru": {
+    "lang": "ru",
+    "ui": "ru",
+    "title": "Ваши файлы.<br>Ваш Telegram.",
+    "lead": "Сохраняйте файлы с сайтов.<br>Распределяйте по папкам.",
+    "features": [
+      "Фото, видео и документы",
+      "Просмотр и редактирование",
+      "Бесплатное расширение Chrome"
+    ],
+    "note": "Нужны собственный бот и закрытый канал Telegram.",
+    "label": "Русский интерфейс",
+    "cover": "Сохраняйте файлы из интернета в Telegram"
+  },
+  "zh-CN": {
+    "lang": "zh-CN",
+    "ui": "zh-CN",
+    "title": "自己的文件。<br>自己的 Telegram。",
+    "lead": "网页文件一键保存。<br>按文件夹整理，随时查看。",
+    "features": [
+      "图片、视频与文档",
+      "在线预览与编辑",
+      "免费 Chrome 插件"
+    ],
+    "note": "需要自己的 Telegram 机器人与私有频道。",
+    "label": "简体中文界面",
+    "cover": "把网页文件存进 Telegram"
+  },
+  "es": {
+    "lang": "es",
+    "ui": "en",
+    "title": "Tus archivos.<br>Tu Telegram.",
+    "lead": "Guarda archivos de la web.<br>Organízalos en carpetas.",
+    "features": [
+      "Imágenes, vídeos y documentos",
+      "Vista previa y edición",
+      "Extensión gratis para Chrome"
+    ],
+    "note": "Necesitas tu propio bot y canal privado de Telegram.",
+    "label": "Interfaz en inglés",
+    "cover": "Guarda archivos de la web en Telegram"
+  },
+  "ar": {
+    "lang": "ar",
+    "ui": "en",
+    "title": "ملفاتك.<br>على Telegram.",
+    "lead": "احفظ الملفات من الويب.<br>نظّمها في مجلدات.",
+    "features": [
+      "صور وفيديوهات ومستندات",
+      "معاينة الملفات وتحريرها",
+      "إضافة مجانية لمتصفح Chrome"
+    ],
+    "note": "تحتاج إلى بوت وقناة خاصة بك على Telegram.",
+    "label": "واجهة باللغة الإنجليزية",
+    "cover": "احفظ ملفات الويب في Telegram"
+  },
+  "hi": {
+    "lang": "hi",
+    "ui": "en",
+    "title": "आपकी फ़ाइलें।<br>आपका Telegram।",
+    "lead": "वेब से सीधे सहेजें।<br>फ़ोल्डर में व्यवस्थित रखें।",
+    "features": [
+      "फ़ोटो, वीडियो और दस्तावेज़",
+      "प्रीव्यू देखें और संपादित करें",
+      "Chrome के लिए मुफ़्त एक्सटेंशन"
+    ],
+    "note": "आपका अपना Telegram बॉट और निजी चैनल ज़रूरी है।",
+    "label": "अंग्रेज़ी इंटरफ़ेस",
+    "cover": "वेब फ़ाइलें Telegram में सहेजें"
+  }
+}

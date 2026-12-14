@@ -1,0 +1,89 @@
+{
+  "date": "2026-12-14",
+  "item": "okalilfakkdecbfnginggkbgnobdkgbe",
+  "version": "0.11.0",
+  "review": "Pending review",
+  "autoPublish": true,
+  "artwork": {
+    "en": {
+      "url": "https://lh3.googleusercontent.com/CJ5L_HhjOItLU4Ydgc8yxMqSTxWYkg_v7tTXuUH25kMvaoSGuCEIW443ytMBUqB2Ks9O6mvgVkkxcDruA1j4vD5PDw",
+      "size": [
+        1280,
+        800
+      ],
+      "difference": 0.6612708333333334
+    },
+    "id": {
+      "url": "https://lh3.googleusercontent.com/BZz8buI6XGzrvioyPRpbIa_zCO1dm-HAxFawTOScwl8YzN9erayYPj_dOQBTESFlUF58NW0_5OgK7UgNZKRbS43M",
+      "size": [
+        1280,
+        800
+      ],
+      "difference": 0.6915833333333333
+    },
+    "pt_BR": {
+      "url": "https://lh3.googleusercontent.com/GiBvmCXxmDamNPF3KRvbtRZmvSJ4Mqb2w2DGCJaXQ_YlAj-dnRnf3rjIGyZuTPKju9k506fpmzO0OGo1cIdOe58Q",
+      "size": [
+        1280,
+        800
+      ],
+      "difference": 0.7045572916666667
+    },
+    "ru": {
+      "url": "https://lh3.googleusercontent.com/L-r8oe97XFGvsI8Y8Sk0vAxPhFTVUlG9x19aEQzaxUGhQfhepq1nZufYE-ERod0i5e8TM4AtkHUzrCDvpsgobbJE",
+      "size": [
+        1280,
+        800
+      ],
+      "difference": 0.71409375
+    },
+    "zh_CN": {
+      "url": "https://lh3.googleusercontent.com/lAVnoxmU-hjI0cijbVV7iDqc6xwjNRydsGNyp14r3TDoYmXErofAD6VAcmDK9OddXXG-9yuvKv0-1FHEpoKUllEn",
+      "size": [
+        1280,
+        800
+      ],
+      "difference": 0.6970052083333333
+    },
+    "es": {
+      "url": "https://lh3.googleusercontent.com/oORnbHpzRrO-nK_OwuTZsGpQwAm30nHp3JcEe20R49gvkW_0BtLehaC5cSnXQbZYUqHVPnP4SRHzR8Gb9dSlu3zXyg",
+      "size": [
+        1280,
+        800
+      ],
+      "difference": 0.682234375
+    },
+    "ar": {
+      "url": "https://lh3.googleusercontent.com/I54a_BPWEl1Mkhx4Y4IMBABe87RYl0vcDtqsQ4gXVsxdswnRncukMgXVX_Rc5lLoeHLSS6UH4_yCE2bTtd3IGvWG4Q",
+      "size": [
+        1280,
+        800
+      ],
+      "difference": 0.6676145833333333
+    },
+    "hi": {
+      "url": "https://lh3.googleusercontent.com/ccouCvxaQPy3CRjbbWv5lI22qcZcumrKMRzi6Oa6czq5X5QwqgoC1n7_lKktX3Jp4UVIkcSwjucktA39ybcvoe9BmA",
+      "size": [
+        1280,
+        800
+      ],
+      "difference": 0.71371875
+    },
+    "tile": {
+      "url": "https://lh3.googleusercontent.com/L6-bgUZo2tulg9UGUXmEQXnebDKEsfRMF5yemCoQ84TmlDpSNQ51XBsVKisr69txOceP7LEFEuK98HJdzWVMoFqK-w",
+      "size": [
+        440,
+        280
+      ],
+      "difference": 1.1847447916666667
+    },
+    "marquee": {
+      "url": "https://lh3.googleusercontent.com/pG8hVtak_6mySbe1j4Zt52POB5Z18nbDN9bUXDFp1gQLCVEbU-Jh99h65ufeaYpTu-G5BzRGIiT81Cc1H3ns4c9NqUc",
+      "size": [
+        1400,
+        560
+      ],
+      "difference": 0.5732135416666667
+    }
+  }
+}
