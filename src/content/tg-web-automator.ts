@@ -1,3 +1,4 @@
+import { contentText as t } from '../shared/i18n/content';
 export interface AutoSetupPayload {
   mode: 'full' | 'channel_only';
   botDisplayName: string;
@@ -131,7 +132,7 @@ async function sendChatMessage(text: string): Promise<void> {
       return isVisible(el) ? el : null;
     },
     6000,
-    '未找到 Telegram 聊天输入框'
+    t.noInput
   );
   setContentEditableText(input, text);
   await sleep(160);
@@ -205,7 +206,7 @@ function updateHud(title: string, detail: string, kind: 'running' | 'done' | 'er
   titleSpan.style.color = badgeColor;
 
   const closeBtn = document.createElement('button');
-  closeBtn.textContent = '关闭';
+  closeBtn.textContent = t.close;
   Object.assign(closeBtn.style, {
     height: '24px',
     padding: '0 8px',
@@ -334,7 +335,7 @@ export async function openBotFatherChat(): Promise<void> {
           ) as HTMLElement | undefined;
         },
         3000,
-        '搜索 @BotFather 无结果'
+        t.botNotFound
       );
       triggerChatClick(resultRow);
       await sleep(220);
@@ -353,7 +354,7 @@ export async function openBotFatherChat(): Promise<void> {
   await waitFor(
     () => isBotFatherHeaderOpen(),
     8000,
-    '打开 @BotFather 对话超时，请确认已登录 Telegram Web K'
+    t.botTimeout
   );
 }
 
@@ -361,7 +362,7 @@ async function createBotViaBotFather(
   displayName: string,
   username: string
 ): Promise<{ botToken: string; botUsername: string }> {
-  updateHud('自动配置 [1/4]', '正在打开 @BotFather 对话...', 'running');
+  updateHud(t.stepOne, t.opening, 'running');
   await openBotFatherChat();
   await sleep(450);
 
@@ -385,16 +386,16 @@ async function createBotViaBotFather(
   await waitFor(
     () => countIncoming() > before && /choose a name|alright/i.test(readLastIncoming()),
     8000,
-    '等待 @BotFather 询问机器人显示名称超时'
+    t.displayTimeout
   );
 
-  updateHud('自动配置 [2/4]', `正在创建机器人 ${displayName} (${username})...`, 'running');
+  updateHud(t.stepTwo, t.creatingBot(displayName, username), 'running');
   before = countIncoming();
   await sendChatMessage(displayName);
   await waitFor(
     () => countIncoming() > before && /choose a username/i.test(readLastIncoming()),
     8000,
-    '等待 @BotFather 询问机器人用户名超时'
+    t.usernameTimeout
   );
 
   let activeUsername = username;
@@ -411,7 +412,7 @@ async function createBotViaBotFather(
         return null;
       },
       9000,
-      '等待 @BotFather 返回 Bot Token 超时'
+      t.tokenTimeout
     );
 
     const token = extractBotTokenFromText(reply);
@@ -425,14 +426,14 @@ async function createBotViaBotFather(
     activeUsername = `tgvault_${Math.random().toString(36).slice(2, 8)}_bot`;
   }
 
-  throw new Error('@BotFather 连续多次提示用户名无效或已被占用，请改用独立教程手动创建');
+  throw new Error(t.usernameRejected);
 }
 
 async function createPrivateChannelAndPromoteBot(
   channelName: string,
   botUsername: string
 ): Promise<string[]> {
-  updateHud('自动配置 [3/4]', `正在创建私有频道 ${channelName}...`, 'running');
+  updateHud(t.stepThree, t.creatingChannel(channelName), 'running');
   await resetToCleanChatListView();
 
   const fab = await waitFor(
@@ -441,7 +442,7 @@ async function createPrivateChannelAndPromoteBot(
       return isVisible(el) ? el : null;
     },
     6000,
-    '未找到 Telegram Web 左下角新建按钮（请切换至 https://web.telegram.org/k/）'
+    t.noCreate
   );
   if (fab.getAttribute('aria-expanded') !== 'true') {
     fab.click();
@@ -461,7 +462,7 @@ async function createPrivateChannelAndPromoteBot(
       ) as HTMLElement | undefined;
     },
     4000,
-    '未找到“新建频道 (New Channel)”菜单项'
+    t.noChannelMenu
   );
   newChannelItem.click();
   await sleep(220);
@@ -475,7 +476,7 @@ async function createPrivateChannelAndPromoteBot(
         )
       ).find((el) => isVisible(el)) as HTMLInputElement | HTMLElement | undefined,
     5000,
-    '未找到频道名称输入框'
+    t.noChannelName
   );
   if (nameInput instanceof HTMLInputElement || nameInput instanceof HTMLTextAreaElement) {
     setInputText(nameInput, channelName);
@@ -513,7 +514,7 @@ async function createPrivateChannelAndPromoteBot(
   await waitFor(
     () => /^#-\d+$/.test(window.location.hash) && window.location.hash !== prevHash,
     8000,
-    '未能自动进入新建的私有频道'
+    t.channelNotOpened
   );
   await sleep(200);
 
@@ -526,7 +527,7 @@ async function createPrivateChannelAndPromoteBot(
     await sleep(180);
   }
 
-  updateHud('自动配置 [4/4]', `正在将 ${botUsername} 添加为频道管理员...`, 'running');
+  updateHud(t.stepFour, t.addingAdmin(botUsername), 'running');
 
   // Open Channel Info
   const chatInfo = await waitFor(
@@ -535,7 +536,7 @@ async function createPrivateChannelAndPromoteBot(
       return isVisible(el) ? el : null;
     },
     5000,
-    '未找到顶部频道标题栏'
+    t.noHeader
   );
   chatInfo.click();
   await sleep(220);
@@ -554,7 +555,7 @@ async function createPrivateChannelAndPromoteBot(
           !el.classList.contains('btn-menu-toggle')
       ) as HTMLElement | undefined,
     5000,
-    '未找到频道信息右上角编辑铅笔按钮'
+    t.noEdit
   );
   editBtn.click();
   await sleep(220);
@@ -577,7 +578,7 @@ async function createPrivateChannelAndPromoteBot(
       ) as HTMLElement | undefined;
     },
     5000,
-    '未找到频道编辑面板中的 Administrators 入口'
+    t.noAdmins
   );
   adminRow.click();
   await sleep(220);
@@ -591,7 +592,7 @@ async function createPrivateChannelAndPromoteBot(
         )
       ).find((el) => isVisible(el)) as HTMLElement | undefined,
     5000,
-    '未找到 Administrators 右下角添加管理员按钮'
+    t.noAdd
   );
   addAdminFab.click();
   await sleep(250);
@@ -614,7 +615,7 @@ async function createPrivateChannelAndPromoteBot(
       ).find((el) => isVisible(el)) as HTMLInputElement | undefined;
     },
     10000,
-    '未找到管理员搜索框'
+    t.noSearch
   );
   const queryText = botUsername.startsWith('@') ? botUsername : `@${botUsername}`;
   setInputText(searchInput, queryText);
@@ -642,7 +643,7 @@ async function createPrivateChannelAndPromoteBot(
       }) as HTMLElement | undefined;
     },
     7000,
-    `未在搜索结果中找到机器人 ${queryText}`
+    t.noBot(queryText)
   );
   botMatch.click();
   await sleep(250);
@@ -668,7 +669,7 @@ async function createPrivateChannelAndPromoteBot(
       ) as HTMLElement | undefined;
     },
     5000,
-    '未找到管理员权限页面右上角蓝色确认对勾 ✓'
+    t.noConfirm
   );
   confirmAdminBtn.click();
   await sleep(250);
@@ -682,10 +683,10 @@ async function createPrivateChannelAndPromoteBot(
 
 export async function runTelegramWebAutoSetup(payload: AutoSetupPayload): Promise<AutoSetupResult> {
   if (!window.location.hostname.endsWith('web.telegram.org')) {
-    throw new Error('请在 Telegram Web 页面运行自动配置');
+    throw new Error(t.webRequired);
   }
   if (!window.location.pathname.startsWith('/k')) {
-    throw new Error('自动配置当前仅支持 Telegram Web K 版（https://web.telegram.org/k/）');
+    throw new Error(t.webKRequired);
   }
 
   try {
@@ -699,7 +700,7 @@ export async function runTelegramWebAutoSetup(payload: AutoSetupPayload): Promis
     }
 
     const chatCandidates = await createPrivateChannelAndPromoteBot(payload.channelName, botUsername);
-    updateHud('自动配置完成', `已将 ${botUsername} 绑定到私有频道 ${payload.channelName}`, 'done');
+    updateHud(t.done, t.connected(botUsername, payload.channelName), 'done');
     return {
       botToken,
       botUsername,
@@ -707,8 +708,8 @@ export async function runTelegramWebAutoSetup(payload: AutoSetupPayload): Promis
       chatCandidates
     };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : '自动配置失败';
-    updateHud('自动配置暂停', `${msg}（可前往独立手动教程页按步骤完成）`, 'error');
+    const msg = err instanceof Error ? err.message : t.autoFailed;
+    updateHud(t.paused, t.manual(msg), 'error');
     throw err;
   }
 }

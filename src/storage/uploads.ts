@@ -1,3 +1,4 @@
+import { storageText as t } from '../shared/i18n/storage';
 import { db, addFileRecord, cacheCover } from './db';
 import { getConfig } from './config';
 import { TelegramBotAdapter, TelegramRejected } from './adapters/telegram';
@@ -29,7 +30,7 @@ export async function stageUpload(
   thumb?: Blob
 ) {
   const config = await getConfig();
-  if (!config.botToken || !config.chatId) throw Error('请先配置 TG 云盘');
+  if (!config.botToken || !config.chatId) throw Error(t.setupRequired);
   const bot = config.botToken.split(':')[0];
   return db.transaction('rw', db.jobs, db.sources, db.files, async () => {
     if (await db.files.where('transferKey').equals(input.id).first())
@@ -74,22 +75,22 @@ export async function runUpload(
     if (!job) {
       const saved = await db.files.where('transferKey').equals(id).first();
       if (saved) return saved;
-      throw Error('任务不存在');
+      throw Error(t.taskMissing);
     }
-    if (job.paused) throw Error('上传已暂停');
+    if (job.paused) throw Error(t.paused);
     if (job.sending !== null)
-      throw Error('有分片发送结果待核实，请检查频道记录');
+      throw Error(t.unknownResult);
     const config = await getConfig();
     if (config.chatId !== job.chat || config.botToken.split(':')[0] !== job.bot)
-      throw Error('请恢复原上传频道配置');
+      throw Error(t.restoreSettings);
     let blob = (await db.sources.get(id))?.blob;
     if (!blob) {
-      if (!job.url) throw Error('缺少上传源文件');
+      if (!job.url) throw Error(t.missingSource);
       const response = await fetch(job.url, {
         credentials: 'omit',
         redirect: 'error'
       });
-      if (!response.ok) throw Error('视频源读取失败 (' + response.status + ')');
+      if (!response.ok) throw Error(t.sourceFailed(response.status));
       blob = await response.blob();
       await db.sources.put({ id, blob });
     }
@@ -148,7 +149,7 @@ export async function runUpload(
         thumbnail: cover,
         before: async (index) => {
           await db.transaction('rw', db.jobs, async () => {
-            if ((await db.jobs.get(id))?.paused) throw Error('上传已暂停');
+            if ((await db.jobs.get(id))?.paused) throw Error(t.paused);
             await db.jobs.update(id, { sending: index });
           });
         },

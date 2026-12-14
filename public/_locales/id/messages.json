@@ -1,11 +1,11 @@
 {
   "extName": {
-    "message": "TGCloud - Cloud Drive Telegram Gratis Tanpa Batas"
+    "message": "TGCloud — Penyimpanan cloud gratis di Telegram"
   },
   "extDesc": {
-    "message": "Ubah Telegram menjadi cloud drive pribadi gratis tanpa batas. Simpan gambar, video, dan dokumen web satu klik."
+    "message": "Simpan gambar, video, dan dokumen dari web ke channel pribadi Telegram dengan sekali klik. Kelola file dalam folder."
   },
   "extActionTitle": {
-    "message": "TGCloud - Cloud Drive Telegram Gratis"
+    "message": "Simpan ke Telegram dengan TGCloud"
   }
 }

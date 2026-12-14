@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { popupText as t } from '../shared/i18n/popup';
 import { computed, onMounted, ref } from 'vue';
 import {
   formatBytes,
@@ -114,14 +115,14 @@ async function sniffCurrentTab() {
     }
 
     if (typeof chrome === 'undefined' || !chrome.tabs?.query || !chrome.runtime?.sendMessage) {
-      warningMsg.value = '当前为独立页面预览，请在 Chrome 扩展弹窗中使用网页资源嗅探';
+      warningMsg.value = t.preview;
       return;
     }
 
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
     const tab = tabs[0];
     if (!tab?.id) {
-      warningMsg.value = '未检测到活动标签页';
+      warningMsg.value = t.noTab;
       return;
     }
     currentTabId.value = tab.id;
@@ -132,7 +133,7 @@ async function sniffCurrentTab() {
     })) as RuntimeResponse<SniffResourcesResult>;
 
     if (!response?.ok) {
-      warningMsg.value = response?.error || '页面资源嗅探失败';
+      warningMsg.value = response?.error || t.scanFailed;
       return;
     }
 
@@ -141,7 +142,7 @@ async function sniffCurrentTab() {
       warningMsg.value = response.data.domWarning;
     }
   } catch (err) {
-    warningMsg.value = err instanceof Error ? err.message : '嗅探异常';
+    warningMsg.value = err instanceof Error ? err.message : t.scanError;
   } finally {
     sniffing.value = false;
   }
@@ -160,7 +161,7 @@ async function uploadSingle(item: SniffedResource) {
 
   try {
     if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
-      throw new Error('需要在扩展环境中执行后台上传');
+      throw new Error(t.extensionRequired);
     }
     const res = (await chrome.runtime.sendMessage({
       type: 'UPLOAD_URL_TO_TG',
@@ -174,7 +175,7 @@ async function uploadSingle(item: SniffedResource) {
     })) as RuntimeResponse<unknown>;
 
     if (!res?.ok) {
-      throw new Error(res?.error || '上传失败');
+      throw new Error(res?.error || t.uploadFailed);
     }
 
     itemStates.value = {
@@ -186,7 +187,7 @@ async function uploadSingle(item: SniffedResource) {
       ...itemStates.value,
       [item.url]: {
         status: 'error',
-        error: err instanceof Error ? err.message : '上传失败'
+        error: err instanceof Error ? err.message : t.uploadFailed
       }
     };
   }
@@ -207,7 +208,7 @@ async function uploadBatchSelected() {
 
   try {
     if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
-      throw new Error('需要在扩展环境中执行后台批量上传');
+      throw new Error(t.batchRequired);
     }
     const res = (await chrome.runtime.sendMessage({
       type: 'BATCH_UPLOAD_URLS_TO_TG',
@@ -223,16 +224,16 @@ async function uploadBatchSelected() {
     })) as RuntimeResponse<Array<{ url: string; ok: boolean; error?: string }>>;
 
     if (!res?.ok) {
-      throw new Error(res?.error || '批量上传失败');
+      throw new Error(res?.error || t.batchFailed);
     }
 
     for (const row of res.data) {
       itemStates.value[row.url] = row.ok
         ? { status: 'done', progress: 100 }
-        : { status: 'error', error: row.error || '失败' };
+        : { status: 'error', error: row.error || t.failed };
     }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : '批量上传失败';
+    const msg = err instanceof Error ? err.message : t.batchFailed;
     for (const r of picked) {
       itemStates.value[r.url] = { status: 'error', error: msg };
     }
@@ -242,11 +243,11 @@ async function uploadBatchSelected() {
 }
 
 function categoryBadgeText(cat: FileCategory): string {
-  if (cat === 'image') return '图';
-  if (cat === 'video') return '视频';
-  if (cat === 'document') return '文档';
-  if (cat === 'audio') return '音';
-  return '文件';
+  if (cat === 'image') return t.image;
+  if (cat === 'video') return t.video;
+  if (cat === 'document') return t.document;
+  if (cat === 'audio') return t.audio;
+  return t.file;
 }
 
 onMounted(async () => {
@@ -263,9 +264,9 @@ onMounted(async () => {
     <!-- Top Bar -->
     <header class="popup-header">
       <div class="h-row">
-        <span class="popup-title">TG 云盘嗅探</span>
+        <span class="popup-title">{{ t.title }}</span>
         <span class="conn-dot" :class="isConfigured ? 'dot-ok' : 'dot-warn'">
-          {{ isConfigured ? '已绑定' : '未配置' }}
+          {{ isConfigured ? t.connected : t.unconfigured }}
         </span>
       </div>
 
@@ -276,10 +277,10 @@ onMounted(async () => {
           :disabled="sniffing"
           @click="sniffCurrentTab"
         >
-          {{ sniffing ? '嗅探中...' : '重新嗅探' }}
+          {{ sniffing ? t.scanning : t.rescan }}
         </button>
         <button type="button" class="ctl-btn ctl-btn-primary" @click="openDrivePage(false)">
-          打开网盘
+          {{ t.openDrive }}
         </button>
       </div>
     </header>
@@ -287,12 +288,12 @@ onMounted(async () => {
     <!-- Config Reminder -->
     <div v-if="!isConfigured" class="cfg-banner">
       <div class="cfg-banner-text">
-        尚未配置 Telegram Bot，请先登录 Telegram 并完成 3 分钟初始化向导。
+        {{ t.setupHint }}
       </div>
       <div class="h-row">
-        <button type="button" class="ctl-btn" @click="openTelegramLogin">登录 Telegram</button>
+        <button type="button" class="ctl-btn" @click="openTelegramLogin">{{ t.login }}</button>
         <button type="button" class="ctl-btn ctl-btn-primary" @click="openDrivePage(true)">
-          打开引导配置
+          {{ t.setup }}
         </button>
       </div>
     </div>
@@ -310,25 +311,25 @@ onMounted(async () => {
         >
           {{
             tab === 'all'
-              ? `全部 ${counts.all}`
+              ? t.all(counts.all)
               : tab === 'image'
-                ? `图片 ${counts.image}`
+                ? t.images(counts.image)
                 : tab === 'video'
-                  ? `视频 ${counts.video}`
-                  : `文档 ${counts.document}`
+                  ? t.videos(counts.video)
+                  : t.documents(counts.document)
           }}
         </button>
       </div>
     </div>
 
     <div class="folder-bar">
-      <label class="ctl-label folder-label" for="popup-target-folder">存入目录</label>
+      <label class="ctl-label folder-label" for="popup-target-folder">{{ t.destination }}</label>
       <select
         id="popup-target-folder"
         v-model.number="targetFolderId"
         class="ctl-select folder-select"
       >
-        <option :value="0">全部文件（根目录）</option>
+        <option :value="0">{{ t.root }}</option>
         <option v-for="folder in folders" :key="folder.id" :value="folder.id">
           {{ folder.name }}
         </option>
@@ -340,15 +341,16 @@ onMounted(async () => {
     <!-- Resource List -->
     <div class="res-list">
       <div v-if="sniffing && filteredResources.length === 0" class="empty-msg">
-        <LoadingSpinner :size="28" label="正在扫描当前网页图片、视频与文档链接..." />
+        <LoadingSpinner :size="28" :label="t.loading" />
       </div>
       <div v-else-if="filteredResources.length === 0" class="empty-msg">
-        未嗅探到可上传的图片、视频或文档资源。
+        {{ t.empty }}
       </div>
 
       <div v-for="item in filteredResources" :key="item.url" class="res-row">
         <input
           type="checkbox"
+          :aria-label="item.filename"
           class="row-check"
           :checked="selectedUrls.includes(item.url)"
           @change="toggleItem(item.url)"
@@ -371,7 +373,7 @@ onMounted(async () => {
             <span v-if="item.width && item.height"> · {{ item.width }}×{{ item.height }}</span>
             <span v-if="item.size"> · {{ formatBytes(item.size) }}</span>
           </div>
-          <div v-if="itemStates[item.url]?.error" class="res-err">
+          <div v-if="itemStates[item.url]?.error" class="res-err" role="alert">
             {{ itemStates[item.url]?.error }}
           </div>
         </div>
@@ -388,12 +390,12 @@ onMounted(async () => {
         >
           {{
             itemStates[item.url]?.status === 'uploading'
-              ? '上传中'
+              ? t.uploading
               : itemStates[item.url]?.status === 'done'
-                ? '已上传'
+                ? t.uploaded
                 : itemStates[item.url]?.status === 'error'
-                  ? '重试'
-                  : '上传'
+                  ? t.retry
+                  : t.upload
           }}
         </button>
       </div>
@@ -403,7 +405,7 @@ onMounted(async () => {
     <footer class="popup-footer">
       <label class="h-row check-all-label">
         <input type="checkbox" :checked="allChecked" @change="toggleSelectAll" />
-        <span>全选当前</span>
+        <span>{{ t.selectAll }}</span>
       </label>
 
       <button
@@ -412,7 +414,7 @@ onMounted(async () => {
         :disabled="batchRunning || selectedUrls.length === 0"
         @click="uploadBatchSelected"
       >
-        {{ batchRunning ? '批量上传中...' : `批量上传 (${selectedUrls.length})` }}
+        {{ batchRunning ? t.batchRunning : t.uploadSelected(selectedUrls.length) }}
       </button>
     </footer>
   </div>
@@ -429,6 +431,7 @@ onMounted(async () => {
 }
 
 .popup-header {
+  flex-wrap: wrap;
   padding: 10px;
   border-bottom: 1px solid #e5e7eb;
   display: flex;
@@ -475,13 +478,15 @@ onMounted(async () => {
   line-height: 1.4;
 }
 
+.filter-bar .h-row { flex-wrap: wrap; }
+.filter-bar .tab-btn { margin-bottom: 5px; }
 .filter-bar {
   padding: 10px 10px 0 10px;
   flex-shrink: 0;
 }
 
 .tab-btn {
-  padding: 0 10px;
+  padding: 0 8px;
 }
 
 .folder-bar {
@@ -497,6 +502,12 @@ onMounted(async () => {
 }
 
 .folder-select {
+  appearance: none;
+  padding-right: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23475569' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-origin: border-box;
+  background-position: right 10px center;
+  background-repeat: no-repeat;
   flex: 1;
   min-width: 0;
 }

@@ -1,11 +1,11 @@
 {
   "extName": {
-    "message": "TGCloud — Бесплатное безлимитное облако Telegram"
+    "message": "TGCloud — Бесплатное облачное хранилище в Telegram"
   },
   "extDesc": {
-    "message": "Превратите Telegram в бесплатный безлимитный облачный диск: сохраняйте фото, видео и документы в один клик."
+    "message": "Сохраняйте фото, видео и документы с сайтов в личный канал Telegram одним кликом. Раскладывайте файлы по папкам."
   },
   "extActionTitle": {
-    "message": "TGCloud — Бесплатное облако Telegram"
+    "message": "Сохранить в Telegram через TGCloud"
   }
 }

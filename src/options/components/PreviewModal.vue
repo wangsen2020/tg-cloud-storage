@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { editorText as t } from '../../shared/i18n/editor';
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { formatBytes, type CloudFileRecord } from '../../shared/types';
 import LoadingSpinner from '../../shared/LoadingSpinner.vue';
@@ -287,7 +288,7 @@ async function handleSaveClick() {
       dirty.value = false;
     }
   } catch (err) {
-    editorError.value = err instanceof Error ? err.message : '导出文档失败';
+    editorError.value = err instanceof Error ? err.message : t.exportFailed;
   }
 }
 </script>
@@ -308,27 +309,27 @@ async function handleSaveClick() {
           <span v-if="isImage && navTotal && navTotal > 0" class="meta-badge">
             {{ (navIndex ?? 0) + 1 }} / {{ navTotal }}
           </span>
-          <span v-if="dirty" class="meta-badge meta-dirty">未保存修改</span>
+          <span v-if="dirty" class="meta-badge meta-dirty">{{ t.unsaved }}</span>
         </div>
         <div class="h-row">
           <ToolbarIconButton
             v-if="isEditableOffice && blob && !loading"
             icon="save"
-            :label="saving ? '正在保存...' : '保存回云盘'"
+            :label="saving ? t.saving : t.save"
             :disabled="saving || !dirty"
             @click="handleSaveClick"
           />
           <ToolbarIconButton
             icon="download"
-            label="下载到本地"
+            :label="t.downloadLocal"
             @click="emit('download', file)"
           />
           <ToolbarIconButton
             :icon="isFullscreen ? 'exitFullscreen' : 'fullscreen'"
-            :label="isFullscreen ? '还原窗口' : '全屏查看'"
+            :label="isFullscreen ? t.restore : t.fullscreen"
             @click="isFullscreen = !isFullscreen"
           />
-          <ToolbarIconButton icon="close" label="关闭" @click="emit('close')" />
+          <ToolbarIconButton icon="close" :label="t.close" @click="emit('close')" />
         </div>
       </div>
 
@@ -340,8 +341,8 @@ async function handleSaveClick() {
           type="button"
           class="nav-arrow nav-arrow-prev"
           :disabled="!hasPrev"
-          aria-label="上一张"
-          title="上一张 (← / ↑)"
+          :aria-label="t.previous"
+          :title="t.previousKeys"
           @click="emit('prev')"
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -350,7 +351,7 @@ async function handleSaveClick() {
         </button>
 
         <div v-if="loading" class="preview-state">
-          <LoadingSpinner label="正在从 Telegram 拉取并合并分片..." />
+          <LoadingSpinner :label="t.loading" />
         </div>
         <div v-else-if="error" class="preview-state preview-error">{{ error }}</div>
         <template v-else-if="objectUrl && blob">
@@ -405,18 +406,18 @@ async function handleSaveClick() {
               @pointercancel="handlePointerUp"
             />
             <div class="zoom-bar h-row" @dblclick.stop>
-              <ToolbarIconButton icon="zoomOut" label="缩小 (-)" tip-placement="top" @click="zoomOut" />
+              <ToolbarIconButton icon="zoomOut" :label="t.zoomOut" tip-placement="top" @click="zoomOut" />
               <span class="ctl-label zoom-percent">{{ zoomPercent }}</span>
-              <ToolbarIconButton icon="zoomIn" label="放大 (+)" tip-placement="top" @click="zoomIn" />
-              <ToolbarIconButton icon="zoomReset" label="重置缩放 (0)" tip-placement="top" @click="resetZoom" />
+              <ToolbarIconButton icon="zoomIn" :label="t.zoomIn" tip-placement="top" @click="zoomIn" />
+              <ToolbarIconButton icon="zoomReset" :label="t.resetZoom" tip-placement="top" @click="resetZoom" />
             </div>
           </div>
           <video v-else-if="isVideo" :src="objectUrl" controls class="preview-media" />
           <audio v-else-if="isAudio" :src="objectUrl" controls class="preview-audio" />
-          <iframe v-else-if="isPdf" :src="objectUrl" class="preview-frame" title="PDF 预览" />
+          <iframe v-else-if="isPdf" :src="objectUrl" class="preview-frame" :title="t.pdf" />
           <pre v-else-if="textContent" class="preview-text">{{ textContent }}</pre>
           <div v-else class="preview-state">
-            当前文件格式暂不支持浏览器内嵌预览，请点击右上角“下载到本地”。
+            {{ t.unsupported }}
           </div>
         </template>
 
@@ -425,8 +426,8 @@ async function handleSaveClick() {
           type="button"
           class="nav-arrow nav-arrow-next"
           :disabled="!hasNext"
-          aria-label="下一张"
-          title="下一张 (→ / ↓)"
+          :aria-label="t.next"
+          :title="t.nextKeys"
           @click="emit('next')"
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

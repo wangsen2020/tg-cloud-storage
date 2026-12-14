@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { uiMessages } from '../../shared/i18n/messages/ui';
+import { setupText as t } from '../../shared/i18n/setup';
+import { RichMessage } from '../../shared/i18n/RichMessage';
 import { onMounted, ref, watch } from 'vue';
 import type { TgConfig } from '../../shared/types';
 import type { AutoSetupResult, RuntimeResponse, TgWebLoginStatus } from '../../shared/messages';
@@ -160,19 +163,19 @@ async function runAutoSetup(mode: 'full' | 'channel_only') {
     ok: true,
     text:
       mode === 'full'
-        ? '正在切换到 Telegram Web K 执行一步到位自动配置（创建 Bot + 建私有频道 + 加管理员），请勿关闭页面...'
-        : '正在切换到 Telegram Web K 自动新建私有频道并绑定当前机器人...'
+        ? t.starting
+        : t.startingChannel
   };
 
   try {
     if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
-      throw new Error('需要在 Chrome 扩展环境中运行自动配置');
+      throw new Error(t.extensionRequired);
     }
 
     if (mode === 'channel_only') {
       await ensureBotProfile();
       if (!botProfile.value?.username) {
-        throw new Error('当前 Bot Token 无法读取机器人用户名，请先验证 Token 或选择全自动模式');
+        throw new Error(t.invalidBot);
       }
     }
 
@@ -188,7 +191,7 @@ async function runAutoSetup(mode: 'full' | 'channel_only') {
     })) as RuntimeResponse<AutoSetupResult>;
 
     if (!res?.ok) {
-      throw new Error(res?.error || '自动配置失败');
+      throw new Error(res?.error || t.autoFailed);
     }
 
     if (res.data.botToken) {
@@ -217,7 +220,7 @@ async function runAutoSetup(mode: 'full' | 'channel_only') {
       await persistFields();
       autoStatus.value = {
         ok: true,
-        text: `一步到位配置成功！已绑定「${resolvedChat.title}」（${res.data.botUsername}），正在进入云盘...`
+        text: t.autoDone(resolvedChat.title, res.data.botUsername)
       };
       setTimeout(() => emit('complete'), 800);
       return;
@@ -226,12 +229,12 @@ async function runAutoSetup(mode: 'full' | 'channel_only') {
     step.value = 3;
     autoStatus.value = {
       ok: false,
-      text: `Bot 与频道已创建，但暂未读取到频道 ID，请在第 3 步点击「自动获取频道 Chat ID」完成最后一步。`
+      text: t.needsChat
     };
   } catch (err) {
     autoStatus.value = {
       ok: false,
-      text: err instanceof Error ? err.message : '自动配置未完成，请点击「打开详细图文教程」手动完成'
+      text: err instanceof Error ? err.message : t.incomplete
     };
   } finally {
     autoRunning.value = false;
@@ -247,7 +250,7 @@ async function handleVerifyToken() {
     const adapter = new TelegramBotAdapter(saved);
     botProfile.value = await adapter.verifyBotToken();
   } catch (err) {
-    tokenError.value = err instanceof Error ? err.message : 'Token 校验失败';
+    tokenError.value = err instanceof Error ? err.message : t.tokenFailed;
   } finally {
     verifyingToken.value = false;
   }
@@ -301,12 +304,12 @@ async function handleDetectChats() {
     if (list.length === 0) {
       if (candidates.length > 0) {
         const botTip = botProfile.value?.username
-          ? `（请在管理员搜索 ${botProfile.value.username}，勿搜频道名）`
+          ? t.adminTip(botProfile.value.username)
           : '';
-        chatDetectError.value = `已在 Telegram Web 检测到频道（${candidates[0]}），但当前机器人尚无访问权限${botTip}。`;
+        chatDetectError.value = t.noAccess(candidates[0], botTip);
       } else {
         chatDetectError.value =
-          '暂未检测到频道，可点击上方「一键自动建频道」或在 Telegram Web 打开频道后重试。';
+          t.noChannel;
       }
     } else if (!chatId.value) {
       const preferred =
@@ -315,7 +318,7 @@ async function handleDetectChats() {
       await persistFields();
     }
   } catch (err) {
-    chatDetectError.value = err instanceof Error ? err.message : '获取频道列表失败';
+    chatDetectError.value = err instanceof Error ? err.message : t.channelsFailed;
   } finally {
     detectingChats.value = false;
   }
@@ -335,13 +338,13 @@ async function handleFinalTestAndEnter() {
     const info = await adapter.testConnection();
     finalStatus.value = {
       ok: true,
-      text: `绑定成功！机器人 ${info.botUsername} 已连接至「${info.chatTitle}」`
+      text: t.connected(info.botUsername, info.chatTitle)
     };
     setTimeout(() => emit('complete'), 550);
   } catch (err) {
     finalStatus.value = {
       ok: false,
-      text: err instanceof Error ? err.message : '连接测试失败，请检查 Token 与 Chat ID'
+      text: err instanceof Error ? err.message : t.connectionFailed
     };
   } finally {
     testingConn.value = false;
@@ -371,33 +374,33 @@ onMounted(() => {
       <!-- Header -->
       <div class="wizard-head">
         <div class="wizard-title-col">
-          <h2 class="wizard-title">欢迎使用 TGCloud — 一键接入免费无限私人云盘</h2>
+          <h2 class="wizard-title">{{ t.title }}</h2>
           <div class="wizard-sub">
-            所有凭证与文件只存在于你的浏览器与你自己的 Telegram 私有频道，不经过任何第三方服务器。
+            {{ t.privacy }}
           </div>
         </div>
         <div class="h-row">
-          <button type="button" class="ctl-btn" @click="openGuidePage">完整图文教程</button>
-          <button type="button" class="ctl-btn" @click="emit('skip')">跳过引导</button>
+          <button type="button" class="ctl-btn" @click="openGuidePage">{{ t.guide }}</button>
+          <button type="button" class="ctl-btn" @click="emit('skip')">{{ t.skip }}</button>
         </div>
       </div>
 
       <!-- One-Click Full Automation Card -->
       <div class="auto-hero">
         <div class="auto-head">
-          <span class="auto-title">一步到位全自动配置（推荐）</span>
+          <span class="auto-title">{{ t.automatic }}</span>
           <span class="auto-login-tag" :class="loginStatus.state === 'logged_in' ? 'tag-ok' : 'tag-warn'">
             {{
               checkingLogin
-                ? '正在检测 Telegram Web...'
+                ? t.checkingTelegram
                 : loginStatus.state === 'logged_in'
-                  ? 'Telegram Web 已登录'
-                  : '需先登录 Telegram Web K'
+                  ? t.loggedIn
+                  : t.loginRequired
             }}
           </span>
         </div>
         <div class="auto-desc">
-          已登录 <code>web.telegram.org/k/</code> 后，插件可自动代你完成：向 <strong>@BotFather</strong> 申请专属机器人（<code>{{ suggestedUsername() }}</code>）→ 新建私有频道（<code>{{ suggestedChannelName() }}</code>）→ 添加机器人为管理员并绑定。
+          <RichMessage :text="t.autoInfoHelp" :values="{ suggestedUsername: suggestedUsername(), suggestedChannelName: suggestedChannelName() }" />
         </div>
         <div class="h-row action-row">
           <button
@@ -406,7 +409,7 @@ onMounted(() => {
             :disabled="autoRunning"
             @click="runAutoSetup('full')"
           >
-            {{ autoRunning ? '正在自动配置中...' : '一键全自动配置（建 Bot + 建频道 + 绑定）' }}
+            {{ autoRunning ? t.running : t.run }}
           </button>
           <button
             v-if="botToken.trim()"
@@ -415,14 +418,14 @@ onMounted(() => {
             :disabled="autoRunning"
             @click="runAutoSetup('channel_only')"
           >
-            仅自动建频道并绑定当前 Bot
+            {{ t.channelOnly }}
           </button>
           <button
             type="button"
             class="ctl-btn"
             @click="openExternal('https://web.telegram.org/k/')"
           >
-            打开 Telegram Web
+            {{ t.openTelegram }}
           </button>
           <button
             type="button"
@@ -430,7 +433,7 @@ onMounted(() => {
             :disabled="checkingLogin"
             @click="checkTgLogin"
           >
-            {{ checkingLogin ? '检测中...' : '检测登录态' }}
+            {{ checkingLogin ? t.checking : t.check }}
           </button>
         </div>
         <div
@@ -444,17 +447,17 @@ onMounted(() => {
 
       <!-- Manual / Step-by-Step Tabs -->
       <div class="manual-head">
-        <span class="manual-title">或按步骤手动配置 / 微调参数</span>
-        <button type="button" class="ctl-btn" @click="openGuidePage">查看独立详细图文教程</button>
+        <span class="manual-title">{{ t.manual }}</span>
+        <button type="button" class="ctl-btn" @click="openGuidePage">{{ t.detailedGuide }}</button>
       </div>
 
       <div class="h-row step-bar">
         <button
           v-for="item in [
-            { num: 1 as const, label: '1. 登录 Telegram' },
-            { num: 2 as const, label: '2. 填写 Bot Token' },
-            { num: 3 as const, label: '3. 绑定私有频道' },
-            { num: 4 as const, label: '4. 测试并启用' }
+            { num: 1 as const, label: t.stepLogin },
+            { num: 2 as const, label: t.stepBot },
+            { num: 3 as const, label: t.stepChannel },
+            { num: 4 as const, label: t.stepTest }
           ]"
           :key="item.num"
           type="button"
@@ -469,14 +472,14 @@ onMounted(() => {
       <!-- Step 1 -->
       <div v-if="step === 1" class="step-panel">
         <div class="panel-heading">
-          第 1 步：确认浏览器已登录 Telegram Web K
+          {{ t.loginHeading }}
           <GuideScreenshotTip
             src="./guides/tg-web-login.svg"
-            title="Telegram Web Login Screen (English UI)"
+            :title="uiMessages.page.login"
           />
         </div>
         <div class="panel-desc">
-          打开 <code>https://web.telegram.org/k/</code> 扫码或用手机号登录。完成后可直接使用上方「一键全自动配置」，或继续按下方第 2～4 步手动填入参数。
+          <RichMessage :text="t.loginInfoHelp" />
         </div>
         <div class="h-row action-row">
           <button
@@ -484,24 +487,24 @@ onMounted(() => {
             class="ctl-btn ctl-btn-primary"
             @click="openExternal('https://web.telegram.org/k/')"
           >
-            打开 Telegram Web 登录
+            {{ t.signIn }}
           </button>
-          <button type="button" class="ctl-btn" @click="step = 2">下一步：填写 Bot Token</button>
+          <button type="button" class="ctl-btn" @click="step = 2">{{ t.nextToken }}</button>
         </div>
       </div>
 
       <!-- Step 2 -->
       <div v-else-if="step === 2" class="step-panel">
         <div class="panel-heading">
-          第 2 步：创建机器人并粘贴 HTTP API Token
+          {{ t.botHeading }}
           <GuideScreenshotTip
             src="./guides/botfather-token.svg"
-            title="@BotFather: /newbot & Copy HTTP API Token"
+            :title="uiMessages.page.bot"
           />
         </div>
 
         <div class="h-row form-line">
-          <label class="ctl-label field-label" for="ob-rand-username">防重名推荐</label>
+          <label class="ctl-label field-label" for="ob-rand-username">{{ t.suggestion }}</label>
           <input
             id="ob-rand-username"
             :value="suggestedUsername()"
@@ -510,26 +513,26 @@ onMounted(() => {
             class="ctl-input field-input"
           />
           <button type="button" class="ctl-btn" @click="copySuggestedUsername">
-            {{ copiedSuggestion ? '已复制' : '复制用户名' }}
+            {{ copiedSuggestion ? t.copied : t.copyUsername }}
           </button>
-          <button type="button" class="ctl-btn" @click="regenerateBrandNames">换一组</button>
+          <button type="button" class="ctl-btn" @click="regenerateBrandNames">{{ t.regenerate }}</button>
           <button
             type="button"
             class="ctl-btn"
             @click="openExternal('https://web.telegram.org/k/#@BotFather')"
           >
-            打开 @BotFather
+            {{ t.openBot }}
           </button>
         </div>
 
         <div class="h-row form-line">
-          <label class="ctl-label field-label" for="ob-bot-token">Bot Token</label>
+          <label class="ctl-label field-label" for="ob-bot-token">{{ uiMessages.page.token }}</label>
           <input
             id="ob-bot-token"
             v-model="botToken"
             type="password"
             class="ctl-input field-input"
-            placeholder="粘贴形如 123456789:AAH... 的 Token"
+            :placeholder="t.tokenPlaceholder"
             @blur="persistFields"
             @change="persistFields"
           />
@@ -539,19 +542,19 @@ onMounted(() => {
             :disabled="verifyingToken || !botToken.trim()"
             @click="handleVerifyToken"
           >
-            {{ verifyingToken ? '验证中...' : '验证 Token' }}
+            {{ verifyingToken ? t.verifying : t.verify }}
           </button>
         </div>
 
         <div v-if="botProfile" class="status-card card-ok">
-          验证通过！已识别机器人：<strong>{{ botProfile.username }}</strong>（{{ botProfile.firstName }}）
+          <RichMessage :text="t.verifiedHelp" :values="{ username: botProfile.username, firstName: botProfile.firstName }" />
         </div>
         <div v-else-if="tokenError" class="status-card card-err">{{ tokenError }}</div>
 
         <div class="h-row nav-row">
-          <button type="button" class="ctl-btn" @click="step = 1">上一步</button>
+          <button type="button" class="ctl-btn" @click="step = 1">{{ t.previous }}</button>
           <button type="button" class="ctl-btn ctl-btn-primary" @click="step = 3">
-            下一步：绑定私有频道
+            {{ t.nextChannel }}
           </button>
         </div>
       </div>
@@ -559,15 +562,15 @@ onMounted(() => {
       <!-- Step 3 -->
       <div v-else-if="step === 3" class="step-panel">
         <div class="panel-heading">
-          第 3 步：绑定私有频道与管理员权限
+          {{ t.channelHeading }}
           <GuideScreenshotTip
             src="./guides/tg-channel-admin.svg"
-            title="5 Steps: Pencil Edit -> Administrators -> Blue Person+ -> Search Bot -> Checkmark"
+            :title="uiMessages.page.admin"
           />
         </div>
 
         <div v-if="botProfile" class="h-row form-line">
-          <label class="ctl-label field-label" for="ob-my-bot-user">你的机器人</label>
+          <label class="ctl-label field-label" for="ob-my-bot-user">{{ t.yourBot }}</label>
           <input
             id="ob-my-bot-user"
             :value="botProfile.username"
@@ -576,9 +579,9 @@ onMounted(() => {
             class="ctl-input field-input"
           />
           <button type="button" class="ctl-btn" @click="copyBotUsername">
-            {{ copiedBotUser ? '已复制' : '复制 @用户名' }}
+            {{ copiedBotUser ? t.copied : t.copyHandle }}
           </button>
-          <span class="ctl-label hint-warn">加管理员时请搜此 @用户名（勿搜频道名）</span>
+          <span class="ctl-label hint-warn">{{ t.adminHint }}</span>
         </div>
 
         <div class="h-row action-row">
@@ -588,7 +591,7 @@ onMounted(() => {
             :disabled="detectingChats || !botToken.trim()"
             @click="handleDetectChats"
           >
-            {{ detectingChats ? '读取频道消息中...' : '自动获取频道 Chat ID' }}
+            {{ detectingChats ? t.reading : t.detect }}
           </button>
           <button
             type="button"
@@ -596,9 +599,9 @@ onMounted(() => {
             :disabled="autoRunning || !botToken.trim()"
             @click="runAutoSetup('channel_only')"
           >
-            {{ autoRunning ? '自动建频道中...' : '自动建频道并加此机器人' }}
+            {{ autoRunning ? t.creating : t.create }}
           </button>
-          <button type="button" class="ctl-btn" @click="openGuidePage">手动操作图文教程</button>
+          <button type="button" class="ctl-btn" @click="openGuidePage">{{ t.manualGuide }}</button>
         </div>
 
         <div v-if="detectedChats.length > 0" class="chat-list">
@@ -618,7 +621,7 @@ onMounted(() => {
               :class="{ 'ctl-btn-primary': chatId !== c.id, 'ctl-btn-active': chatId === c.id }"
               @click="pickDetectedChat(c)"
             >
-              {{ chatId === c.id ? '已选中' : '使用此频道' }}
+              {{ chatId === c.id ? t.selected : t.useChannel }}
             </button>
           </div>
         </div>
@@ -626,42 +629,42 @@ onMounted(() => {
         <div v-if="chatDetectError" class="status-card card-err">{{ chatDetectError }}</div>
 
         <div class="h-row form-line">
-          <label class="ctl-label field-label" for="ob-chat-id">频道 Chat ID</label>
+          <label class="ctl-label field-label" for="ob-chat-id">{{ t.chatId }}</label>
           <input
             id="ob-chat-id"
             v-model="chatId"
             type="text"
             class="ctl-input field-input"
-            placeholder="自动识别或手动填写，如 -1001234567890"
+            :placeholder="t.chatPlaceholder"
             @blur="persistFields"
             @change="persistFields"
           />
         </div>
 
         <div class="h-row nav-row">
-          <button type="button" class="ctl-btn" @click="step = 2">上一步</button>
+          <button type="button" class="ctl-btn" @click="step = 2">{{ t.previous }}</button>
           <button type="button" class="ctl-btn ctl-btn-primary" @click="step = 4">
-            下一步：测试并启用
+            {{ t.nextTest }}
           </button>
         </div>
       </div>
 
       <!-- Step 4 -->
       <div v-else class="step-panel">
-        <div class="panel-heading">第 4 步：测试连通性并启用你的云盘</div>
+        <div class="panel-heading">{{ t.testHeading }}</div>
         <div class="summary-box">
           <div class="summary-line">
-            <span class="summary-k">Bot Token：</span>
-            <span>{{ botToken ? `${botToken.slice(0, 10)}******` : '未填写' }}</span>
+            <span class="summary-k">{{ uiMessages.page.token }}</span>
+            <span>{{ botToken ? `${botToken.slice(0, 10)}******` : t.missing }}</span>
           </div>
           <div class="summary-line">
-            <span class="summary-k">频道 Chat ID：</span>
-            <span>{{ chatId || '未填写' }}</span>
+            <span class="summary-k">{{ t.chatIdLabel }}</span>
+            <span>{{ chatId || t.missing }}</span>
           </div>
         </div>
 
         <div class="h-row form-line">
-          <label class="ctl-label field-label" for="ob-chunk-mb">大文件分片 (MB)</label>
+          <label class="ctl-label field-label" for="ob-chunk-mb">{{ t.chunkSize }}</label>
           <input
             id="ob-chunk-mb"
             v-model.number="chunkSizeMB"
@@ -672,15 +675,15 @@ onMounted(() => {
             @blur="persistFields"
             @change="persistFields"
           />
-          <span class="ctl-label">建议 18 MB（自动分片突破 20MB 下载限制）</span>
+          <span class="ctl-label">{{ t.chunkHint }}</span>
         </div>
 
         <div v-if="!botToken.trim() || !chatId.trim()" class="status-card card-warn">
           <div class="warn-line">
             {{
               !botToken.trim()
-                ? '尚未填写 Bot Token，请先使用上方一键自动配置或在第 2 步填写。'
-                : '尚未填写频道 Chat ID，无法测试连接。请返回第 3 步自动建频道或获取 Chat ID。'
+                ? t.missingToken
+                : t.missingChat
             }}
           </div>
           <div class="h-row">
@@ -689,7 +692,7 @@ onMounted(() => {
               class="ctl-btn ctl-btn-primary"
               @click="step = !botToken.trim() ? 2 : 3"
             >
-              {{ !botToken.trim() ? '前往第 2 步填写 Token' : '返回第 3 步获取 Chat ID' }}
+              {{ !botToken.trim() ? t.returnToken : t.returnChat }}
             </button>
           </div>
         </div>
@@ -699,14 +702,14 @@ onMounted(() => {
         </div>
 
         <div class="h-row nav-row">
-          <button type="button" class="ctl-btn" @click="step = 3">上一步</button>
+          <button type="button" class="ctl-btn" @click="step = 3">{{ t.previous }}</button>
           <button
             type="button"
             class="ctl-btn ctl-btn-primary"
             :disabled="testingConn || !botToken.trim() || !chatId.trim()"
             @click="handleFinalTestAndEnter"
           >
-            {{ testingConn ? '正在测试连通性...' : '测试连接并进入云盘' }}
+            {{ testingConn ? t.testing : t.connect }}
           </button>
         </div>
       </div>
@@ -909,12 +912,20 @@ onMounted(() => {
 }
 
 .field-label {
-  width: 84px;
+  width: 110px;
+  white-space: normal;
+  height: auto;
 }
 
 .field-input {
   flex: 1;
   min-width: 140px;
+}
+
+.form-line > .ctl-label:not(.field-label) {
+  white-space: normal;
+  height: auto;
+  max-width: 100%;
 }
 
 .hint-warn {
@@ -980,12 +991,27 @@ onMounted(() => {
 }
 
 .summary-k {
+  margin-right: 5px;
   font-weight: 600;
   color: #374151;
+}
+
+.nav-row, .wizard-head > .h-row {
+  flex-wrap: wrap;
+  margin-top: -10px;
+}
+.nav-row > button, .wizard-head > .h-row > button {
+  margin-top: 10px;
 }
 
 .nav-row {
   padding-top: 10px;
   border-top: 1px solid #f3f4f6;
+}
+@media (max-width: 740px) {
+  .step-tab { flex: 1 0 40%; height: auto; min-height: 30px; line-height: 1.3; white-space: normal; }
+  .form-line .field-label { width: 100%; margin-bottom: 5px; }
+  .step-tab:nth-child(even) { margin-right: 0; }
+  .wizard-card { overflow-wrap: anywhere; }
 }
 </style>

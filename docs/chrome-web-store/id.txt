@@ -1,0 +1,11 @@
+Ingin menyimpan PDF, gambar, atau video dari web tanpa mengunduhnya dulu ke komputer? Dengan TGCloud, Anda bisa menggunakan channel pribadi di Telegram sebagai penyimpanan cloud gratis langsung dari Chrome.
+
+Saat menjelajahi web, klik tombol simpan di samping tautan dokumen atau buka TGCloud untuk melihat file yang terdeteksi di halaman. Pilih beberapa file sekaligus, tentukan folder tujuan, lalu simpan ke Telegram.
+
+• Kelompokkan dokumen, foto, dan video dalam folder.
+• Buka pratinjau file yang didukung langsung di Chrome.
+• Cadangkan indeks file agar susunan folder bisa dipulihkan saat pindah komputer.
+
+Untuk memulai, Anda memerlukan akun Telegram, bot buatan sendiri, dan channel pribadi. Panduan di dalam ekstensi akan membantu Anda menyiapkannya. File disimpan di channel Anda. Indeks file tersimpan di browser, jadi cadangkan indeks sebelum menghapus ekstensi atau mengganti profil Chrome.
+
+Biarkan halaman asal terbuka hingga file selesai dibaca. Izin situs dan batas Telegram tetap berlaku. Antarmuka mengikuti bahasa Chrome dan tersedia dalam bahasa Indonesia, Inggris, Mandarin (aksara sederhana), Portugis Brasil, dan Rusia.

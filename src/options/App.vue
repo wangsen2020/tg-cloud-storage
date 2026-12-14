@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { driveText as t } from '../shared/i18n/drive';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ElInput } from 'element-plus';
 import {
@@ -59,21 +60,21 @@ import OnboardingWizard from './components/OnboardingWizard.vue';
 type NavKey = 'all' | FileCategory | 'trash';
 
 const CATEGORY_LABELS: Record<NavKey, string> = {
-  all: '全部文件',
-  image: '图片',
-  document: '文档',
-  video: '视频',
-  audio: '音频',
-  other: '其它',
-  trash: '回收站'
+  all: t.all,
+  image: t.images,
+  document: t.documents,
+  video: t.videos,
+  audio: t.audio,
+  other: t.other,
+  trash: t.trash
 };
 
 const FILE_TYPE_TEXT: Record<FileCategory, string> = {
-  image: '图片',
-  document: '文档',
-  video: '视频',
-  audio: '音频',
-  other: '文件'
+  image: t.images,
+  document: t.documents,
+  video: t.videos,
+  audio: t.audio,
+  other: t.file
 };
 
 const config = ref<TgConfig>({ ...DEFAULT_CONFIG });
@@ -168,7 +169,7 @@ const snapshotInputRef = ref<HTMLInputElement | null>(null);
 const totalPages = computed(() => Math.max(1, Math.ceil(totalFiles.value / pageSize.value)));
 const isConfigured = computed(() => Boolean(config.value.botToken && config.value.chatId));
 const telegramAccountName = computed(
-  () => config.value.accountName?.trim() || (config.value.chatId ? `TG (${config.value.chatId})` : '未绑定 Telegram')
+  () => config.value.accountName?.trim() || (config.value.chatId ? `TG (${config.value.chatId})` : t.disconnected)
 );
 const showOnboarding = computed(
   () => !wizardSkipped.value && (!isConfigured.value || forceOnboarding.value)
@@ -190,7 +191,7 @@ let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
 function showNotice(ok: boolean, text: string) {
   notice.value = { ok, text };
-  void appendLog(ok ? 'exec' : 'error', ok ? 'info' : 'error', ok ? '操作' : '异常', text);
+  void appendLog(ok ? 'exec' : 'error', ok ? 'info' : 'error', ok ? t.activity : t.error, text);
   if (noticeTimer) clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => {
     notice.value = null;
@@ -357,7 +358,7 @@ function handleGoForward() {
 
 async function handleRefresh() {
   await refreshView();
-  showNotice(true, '已刷新文件列表');
+  showNotice(true, t.refreshed);
 }
 
 function toggleSelectAll() {
@@ -389,7 +390,7 @@ function toggleFolderSelect(id: number) {
 function triggerLocalUpload() {
   if (!isConfigured.value) {
     settingsOpen.value = true;
-    showNotice(false, '请先配置 Telegram Bot Token 与 Chat ID');
+    showNotice(false, t.setupRequired);
     return;
   }
   fileInputRef.value?.click();
@@ -398,7 +399,7 @@ function triggerLocalUpload() {
 async function uploadBlobList(entries: Array<{ blob: Blob; name: string; mime: string; sourceUrl?: string }>) {
   if (!isConfigured.value) {
     settingsOpen.value = true;
-    showNotice(false, '请先配置 Telegram Bot Token 与 Chat ID');
+    showNotice(false, t.setupRequired);
     return;
   }
   const targetFolderId = activeNav.value === 'all' ? currentFolderId.value : config.value.defaultFolderId || 0;
@@ -411,7 +412,7 @@ async function uploadBlobList(entries: Array<{ blob: Blob; name: string; mime: s
       name: entry.name,
       progress: 0,
       status: 'running',
-      detail: '准备分片上传',
+      detail: t.preparingUpload,
       updatedAt: Date.now()
     });
     try {
@@ -424,7 +425,7 @@ async function uploadBlobList(entries: Array<{ blob: Blob; name: string; mime: s
         name: entry.name,
         progress: 100,
         status: 'done',
-        detail: `已分 ${chunks.length} 片完成`,
+        detail: t.uploadComplete(chunks.length),
         updatedAt: Date.now()
       });
       await refreshView();
@@ -435,7 +436,7 @@ async function uploadBlobList(entries: Array<{ blob: Blob; name: string; mime: s
         name: entry.name,
         progress: 0,
         status: 'error',
-        error: err instanceof Error ? err.message : '上传失败',
+        error: err instanceof Error ? err.message : t.uploadFailed,
         updatedAt: Date.now()
       });
     }
@@ -561,9 +562,9 @@ async function handleFolderDrop(ev: DragEvent, targetFolderId: number) {
     const movedFoldersCount = await moveFolders(drag.folderIds, targetFolderId);
     const totalMoved = movedFilesCount + movedFoldersCount;
     await refreshView();
-    showNotice(true, totalMoved > 0 ? `已移动 ${totalMoved} 项到目标文件夹` : '所选项已在目标文件夹中');
+    showNotice(true, totalMoved > 0 ? t.moved(totalMoved) : t.alreadyThere);
   } catch (err) {
-    showNotice(false, err instanceof Error ? err.message : '移动失败');
+    showNotice(false, err instanceof Error ? err.message : t.moveFailed);
   }
 }
 
@@ -571,14 +572,14 @@ async function handleUrlUploadSubmit(payload: { url: string; filename?: string }
   if (!isConfigured.value) {
     urlModalOpen.value = false;
     settingsOpen.value = true;
-    showNotice(false, '请先配置 Telegram Bot Token 与 Chat ID');
+    showNotice(false, t.setupRequired);
     return;
   }
   urlUploading.value = true;
   try {
     const res = await fetch(payload.url);
     if (!res.ok) {
-      throw new Error(`抓取资源失败 (${res.status})`);
+      throw new Error(t.fetchFailed(res.status));
     }
     const blob = await res.blob();
     const mime = res.headers.get('content-type')?.split(';')[0].trim() || blob.type || 'application/octet-stream';
@@ -589,7 +590,7 @@ async function handleUrlUploadSubmit(payload: { url: string; filename?: string }
   } catch (err) {
     showNotice(
       false,
-      err instanceof Error ? `${err.message}（若目标站拒绝跨域，可在该网页打开插件弹窗直接上传）` : '链接抓取失败'
+      err instanceof Error ? t.fetchTip(err.message) : t.linkFailed
     );
   } finally {
     urlUploading.value = false;
@@ -597,14 +598,14 @@ async function handleUrlUploadSubmit(payload: { url: string; filename?: string }
 }
 
 async function handleCreateFolder() {
-  const name = window.prompt('请输入新文件夹名称');
+  const name = window.prompt(t.folderPrompt);
   if (!name || !name.trim()) return;
   try {
     await createFolder(currentFolderId.value, name.trim());
     await refreshView();
-    showNotice(true, `已创建文件夹「${name.trim()}」`);
+    showNotice(true, t.folderCreated(name.trim()));
   } catch (err) {
-    showNotice(false, err instanceof Error ? err.message : '创建文件夹失败');
+    showNotice(false, err instanceof Error ? err.message : t.createFailed);
   }
 }
 
@@ -644,9 +645,9 @@ async function commitInlineRename() {
       await renameFile(target.id, next);
     }
     await refreshView();
-    showNotice(true, `已重命名为「${next}」`);
+    showNotice(true, t.renamed(next));
   } catch (err) {
-    showNotice(false, err instanceof Error ? err.message : '重命名失败');
+    showNotice(false, err instanceof Error ? err.message : t.renameFailed);
   }
 }
 
@@ -656,13 +657,13 @@ function handleRenameFolder(folder: CloudFolderRecord) {
 }
 
 async function handleDeleteFolder(folder: CloudFolderRecord) {
-  if (!folder.id || !window.confirm(`确认删除空文件夹「${folder.name}」吗？`)) return;
+  if (!folder.id || !window.confirm(t.confirmDeleteFolder(folder.name))) return;
   try {
     await deleteFolder(folder.id);
     await refreshView();
-    showNotice(true, `已删除文件夹「${folder.name}」`);
+    showNotice(true, t.folderDeleted(folder.name));
   } catch (err) {
-    showNotice(false, err instanceof Error ? err.message : '删除文件夹失败');
+    showNotice(false, err instanceof Error ? err.message : t.folderDeleteFailed);
   }
 }
 
@@ -688,9 +689,9 @@ async function handleMoveConfirm(targetFolderId: number) {
     const totalMoved = movedFilesCount + movedFoldersCount;
     moveModalOpen.value = false;
     await refreshView();
-    showNotice(true, totalMoved > 0 ? `已移动 ${totalMoved} 项到目标文件夹` : '所选项已在目标文件夹中');
+    showNotice(true, totalMoved > 0 ? t.moved(totalMoved) : t.alreadyThere);
   } catch (err) {
-    showNotice(false, err instanceof Error ? err.message : '移动失败');
+    showNotice(false, err instanceof Error ? err.message : t.moveFailed);
   } finally {
     movingFiles.value = false;
   }
@@ -731,15 +732,15 @@ const ctxMenuItems = computed<ContextMenuItem[]>(() => {
   const isTrash = activeNav.value === 'trash';
   if (selectedCount.value > 1) {
     if (isTrash) {
-      return [{ key: 'batch-restore', label: `恢复选中 (${selectedIds.value.length} 项)` }];
+      return [{ key: 'batch-restore', label: t.restoreSelected(selectedIds.value.length) }];
     }
     const items: ContextMenuItem[] = [
-      { key: 'move-selected', label: `移动到 (${selectedCount.value} 项)` }
+      { key: 'move-selected', label: t.moveSelected(selectedCount.value) }
     ];
     if (selectedIds.value.length > 0) {
       items.push({
         key: 'batch-trash',
-        label: `移入回收站 (${selectedIds.value.length} 项)`,
+        label: t.trashSelected(selectedIds.value.length),
         danger: true,
         dividerBefore: true
       });
@@ -749,26 +750,26 @@ const ctxMenuItems = computed<ContextMenuItem[]>(() => {
 
   if (ctxMenu.value.kind === 'folder' && ctxMenu.value.folder) {
     return [
-      { key: 'open', label: '打开' },
-      { key: 'move', label: '移动到' },
-      { key: 'rename', label: '重命名' },
-      { key: 'delete-folder', label: '删除空文件夹', danger: true, dividerBefore: true }
+      { key: 'open', label: t.open },
+      { key: 'move', label: t.move },
+      { key: 'rename', label: t.rename },
+      { key: 'delete-folder', label: t.deleteFolder, danger: true, dividerBefore: true }
     ];
   }
 
   if (ctxMenu.value.kind === 'file' && ctxMenu.value.file) {
     if (isTrash) {
       return [
-        { key: 'restore', label: '恢复' },
-        { key: 'hard-delete', label: '彻底删除', danger: true, dividerBefore: true }
+        { key: 'restore', label: t.restore },
+        { key: 'hard-delete', label: t.purge, danger: true, dividerBefore: true }
       ];
     }
     return [
-      { key: 'preview', label: '预览' },
-      { key: 'download', label: '下载' },
-      { key: 'move', label: '移动到' },
-      { key: 'rename', label: '重命名' },
-      { key: 'trash', label: '删除', danger: true, dividerBefore: true }
+      { key: 'preview', label: t.preview },
+      { key: 'download', label: t.download },
+      { key: 'move', label: t.move },
+      { key: 'rename', label: t.rename },
+      { key: 'trash', label: t.delete, danger: true, dividerBefore: true }
     ];
   }
 
@@ -813,9 +814,9 @@ async function handleCreateFolderInMoveModal(payload: { parentId: number; name: 
     await createFolder(payload.parentId, payload.name);
     allFolders.value = await listAllFolders();
     await refreshView();
-    showNotice(true, `已创建文件夹「${payload.name}」`);
+    showNotice(true, t.folderCreated(payload.name));
   } catch (err) {
-    showNotice(false, err instanceof Error ? err.message : '创建文件夹失败');
+    showNotice(false, err instanceof Error ? err.message : t.createFailed);
   }
 }
 
@@ -853,7 +854,7 @@ async function handlePreview(file: CloudFileRecord) {
     }
   } catch (err) {
     if (previewFile.value?.id === file.id) {
-      previewError.value = err instanceof Error ? err.message : '拉取文件分片失败';
+      previewError.value = err instanceof Error ? err.message : t.partsFailed;
     }
   } finally {
     if (previewFile.value?.id === file.id) {
@@ -888,7 +889,7 @@ async function handleSaveEditedFile(payload: {
     name: payload.file.name,
     progress: 0,
     status: 'running',
-    detail: '正在保存修改到 Telegram',
+    detail: t.saving,
     updatedAt: Date.now()
   });
 
@@ -935,13 +936,13 @@ async function handleSaveEditedFile(payload: {
       name: payload.file.name,
       progress: 100,
       status: 'done',
-      detail: '文档已更新至 Telegram 云盘',
+      detail: t.updated,
       updatedAt: Date.now()
     });
-    showNotice(true, `已保存「${payload.file.name}」到 Telegram 云盘`);
+    showNotice(true, t.saved(payload.file.name));
     await refreshView();
   } catch (err) {
-    const msg = err instanceof Error ? err.message : '保存文档失败';
+    const msg = err instanceof Error ? err.message : t.saveFailed;
     upsertTask({
       id: taskId,
       kind: 'upload',
@@ -965,7 +966,7 @@ async function handleDownload(file: CloudFileRecord) {
     name: file.name,
     progress: 0,
     status: 'running',
-    detail: '准备拉取分片',
+    detail: t.preparingDownload,
     updatedAt: Date.now()
   });
   try {
@@ -996,7 +997,7 @@ async function handleDownload(file: CloudFileRecord) {
       name: file.name,
       progress: 100,
       status: 'done',
-      detail: '合并下载完成',
+      detail: t.downloaded,
       updatedAt: Date.now()
     });
   } catch (err) {
@@ -1006,7 +1007,7 @@ async function handleDownload(file: CloudFileRecord) {
       name: file.name,
       progress: 0,
       status: 'error',
-      error: err instanceof Error ? err.message : '下载失败',
+      error: err instanceof Error ? err.message : t.downloadFailed,
       updatedAt: Date.now()
     });
   }
@@ -1032,14 +1033,14 @@ async function deleteFromDrive(file: CloudFileRecord, adapter: TelegramBotAdapte
   await permanentlyDeleteFile(file.id!);
 }
 async function handleHardDelete(file: CloudFileRecord) {
-  if (deleting.value || !window.confirm(`确认彻底删除「${file.name}」及其在 Telegram 私有频道中的文件吗？`)) return;
+  if (deleting.value || !window.confirm(t.confirmPurge(file.name))) return;
   deleting.value = true;
   try {
     await deleteFromDrive(file, new TelegramBotAdapter(await getConfig()));
     await refreshView();
-    showNotice(true, `已彻底删除「${file.name}」`);
+    showNotice(true, t.purged(file.name));
   } catch (err) {
-    showNotice(false, err instanceof Error ? err.message : '删除失败，文件保留在回收站');
+    showNotice(false, err instanceof Error ? err.message : t.purgeFailed);
   } finally {
     deleting.value = false;
   }
@@ -1060,7 +1061,7 @@ async function handleBatchRestore() {
 }
 
 async function handleEmptyTrash() {
-  if (deleting.value || !window.confirm('确认清空回收站，并删除这些文件在 Telegram 私有频道中的副本吗？')) return;
+  if (deleting.value || !window.confirm(t.confirmEmpty)) return;
   deleting.value = true;
   try {
     const adapter = new TelegramBotAdapter(await getConfig());
@@ -1072,15 +1073,15 @@ async function handleEmptyTrash() {
         await deleteFromDrive(item, adapter);
         deleted++;
       } catch (err) {
-        failure ||= err instanceof Error ? err.message : 'Telegram 删除失败';
+        failure ||= err instanceof Error ? err.message : t.telegramDeleteFailed;
       }
     }
     await refreshView();
     const remaining = trashed.length - deleted;
-    if (remaining) showNotice(false, `已删除 ${deleted} 项，${remaining} 项仍在回收站。 ${failure}`);
-    else showNotice(true, `已清空回收站（共 ${deleted} 项）`);
+    if (remaining) showNotice(false, t.partialDelete(deleted, remaining, failure));
+    else showNotice(true, t.emptied(deleted));
   } catch (err) {
-    showNotice(false, err instanceof Error ? err.message : '清空回收站失败');
+    showNotice(false, err instanceof Error ? err.message : t.emptyFailed);
   } finally {
     deleting.value = false;
   }
@@ -1108,17 +1109,17 @@ async function handleExportSnapshot() {
         lastSyncFileId: syncRes.fileId
       });
       config.value = nextCfg;
-      showNotice(true, '已导出本地索引快照，并同步备份至 Telegram 私有频道');
+      showNotice(true, t.backedUp);
       return;
     } catch (err) {
       showNotice(
         false,
-        `已下载本地索引 JSON，但同步 TG 频道失败：${err instanceof Error ? err.message : '未知错误'}`
+        t.backupPartial(err instanceof Error ? err.message : t.unknownError)
       );
       return;
     }
   }
-  showNotice(true, '已导出本地索引快照 JSON');
+  showNotice(true, t.exported);
 }
 
 function triggerImportSnapshot() {
@@ -1134,9 +1135,9 @@ async function handleImportSnapshotFile(ev: Event) {
     const parsed = JSON.parse(await file.text());
     const res = await importSnapshot(parsed);
     await refreshView();
-    showNotice(true, `导入完成：新增 ${res.addedFolders} 个文件夹、${res.addedFiles} 个文件`);
+    showNotice(true, t.imported(res.addedFolders, res.addedFiles));
   } catch (err) {
-    showNotice(false, err instanceof Error ? err.message : '导入快照失败');
+    showNotice(false, err instanceof Error ? err.message : t.importFailed);
   }
 }
 
@@ -1160,7 +1161,7 @@ function handleOnboardingComplete() {
   forceOnboarding.value = false;
   wizardSkipped.value = true;
   clearOnboardingQuery();
-  showNotice(true, '配置完成，欢迎使用 TGCloud！');
+  showNotice(true, t.welcome);
   void refreshView();
 }
 
@@ -1228,7 +1229,7 @@ async function toggleDarkMode() {
 
 onMounted(async () => {
   await loadSavedTheme();
-  for (const job of await db.jobs.toArray()) upsertTask({id:job.id,kind:'upload',name:job.name,status:'error',progress:0,error:job.sending!==null?'分片结果待核实':'可继续上传',updatedAt:Date.now()});
+  for (const job of await db.jobs.toArray()) upsertTask({id:job.id,kind:'upload',name:job.name,status:'error',progress:0,error:job.sending!==null?t.checkPart:t.resumable,updatedAt:Date.now()});
   if (typeof window !== 'undefined' && window.location.search.includes('onboarding=1')) {
     forceOnboarding.value = true;
   }
@@ -1261,19 +1262,19 @@ onBeforeUnmount(() => {
         <div class="h-row top-nav-bar">
           <ToolbarIconButton
             icon="previous"
-            label="后退"
+            :label="t.back"
             :disabled="!canGoBack"
             @click="handleGoBack"
           />
           <ToolbarIconButton
             icon="next"
-            label="前进"
+            :label="t.forward"
             :disabled="!canGoForward"
             @click="handleGoForward"
           />
           <ToolbarIconButton
             icon="refresh"
-            label="刷新列表"
+            :label="t.refresh"
             :disabled="loading"
             @click="handleRefresh"
           />
@@ -1281,7 +1282,8 @@ onBeforeUnmount(() => {
             v-model="keyword"
             clearable
             class="top-search-input"
-            placeholder="搜索文件名..."
+            :aria-label="t.search"
+            :placeholder="t.search"
           />
         </div>
       </div>
@@ -1289,18 +1291,18 @@ onBeforeUnmount(() => {
       <div class="h-row">
         <ToolbarIconButton
           :icon="isConfigured ? 'connected' : 'disconnected'"
-          :label="isConfigured ? 'Telegram 私有频道已绑定' : '未配置 Telegram Bot'"
+          :label="isConfigured ? t.connected : t.noBot"
           :success="isConfigured"
           :warn="!isConfigured"
           @click="settingsOpen = true"
         />
-        <ToolbarIconButton icon="onboarding" label="新手引导" @click="openOnboarding" />
-        <ToolbarIconButton icon="guide" label="使用教程" @click="openGuidePage" />
-        <ToolbarIconButton icon="import" label="导入索引" @click="triggerImportSnapshot" />
-        <ToolbarIconButton icon="settings" label="存储配置" @click="settingsOpen = true" />
+        <ToolbarIconButton icon="onboarding" :label="t.setup" @click="openOnboarding" />
+        <ToolbarIconButton icon="guide" :label="t.guide" @click="openGuidePage" />
+        <ToolbarIconButton icon="import" :label="t.importIndex" @click="triggerImportSnapshot" />
+        <ToolbarIconButton icon="settings" :label="t.storage" @click="settingsOpen = true" />
         <ToolbarIconButton
           :icon="isDark ? 'sun' : 'moon'"
-          :label="isDark ? '切换浅色模式' : '切换暗黑模式'"
+          :label="isDark ? t.light : t.dark"
           @click="toggleDarkMode"
         />
       </div>
@@ -1338,20 +1340,20 @@ onBeforeUnmount(() => {
             </div>
             <ToolbarIconButton
               icon="settings"
-              label="账号与云存储设置"
+              :label="t.account"
               tip-placement="top"
               @click="accountModalOpen = true"
             />
           </div>
           <div class="pool-row">
-            <span class="pool-name">Telegram 频道</span>
-            <span class="pool-cap">∞ 无限</span>
+            <span class="pool-name">{{ t.channel }}</span>
+            <span class="pool-cap">{{ t.unlimited }}</span>
           </div>
           <div class="pool-bar-track">
             <div class="pool-bar-fill" :style="{ width: stats.all > 0 ? '24%' : '6%' }" />
           </div>
           <div class="pool-meta">
-            已索引 {{ stats.all }} 个文件 · {{ formatBytes(stats.totalBytes) }}
+            {{ t.indexed(stats.all, formatBytes(stats.totalBytes)) }}
           </div>
         </div>
       </aside>
@@ -1380,7 +1382,7 @@ onBeforeUnmount(() => {
               class="ctl-btn ctl-btn-primary"
               @click="triggerLocalUpload"
             >
-              上传文件
+              {{ t.upload }}
             </button>
             <button
               v-if="activeNav === 'all'"
@@ -1388,7 +1390,7 @@ onBeforeUnmount(() => {
               class="ctl-btn"
               @click="handleCreateFolder"
             >
-              新建文件夹
+              {{ t.newFolder }}
             </button>
             <button
               v-if="activeNav !== 'trash'"
@@ -1396,7 +1398,7 @@ onBeforeUnmount(() => {
               class="ctl-btn"
               @click="urlModalOpen = true"
             >
-              链接上传
+              {{ t.uploadLink }}
             </button>
             <button
               v-if="activeNav !== 'trash'"
@@ -1404,7 +1406,7 @@ onBeforeUnmount(() => {
               class="ctl-btn"
               @click="handleExportSnapshot"
             >
-              备份索引
+              {{ t.backup }}
             </button>
             <button
               v-if="activeNav === 'trash'"
@@ -1413,18 +1415,18 @@ onBeforeUnmount(() => {
               :disabled="stats.trash === 0 || deleting"
               @click="handleEmptyTrash"
             >
-              清空回收站
+              {{ t.emptyTrash }}
             </button>
           </div>
 
           <div class="h-row toolbar-right">
-            <ToolbarIconButton icon="list" label="列表视图" :pressed="viewMode === 'list'" @click="viewMode = 'list'" />
-            <ToolbarIconButton icon="grid" label="网格视图" :pressed="viewMode === 'grid'" @click="viewMode = 'grid'" />
-            <div class="h-row pager" role="group" aria-label="分页">
-              <ToolbarIconButton icon="first" label="返回首页" :disabled="page <= 1" @click="page = 1" />
-              <ToolbarIconButton icon="previous" label="上一页" :disabled="page <= 1" @click="page = Math.max(1, page - 1)" />
+            <ToolbarIconButton icon="list" :label="t.list" :pressed="viewMode === 'list'" @click="viewMode = 'list'" />
+            <ToolbarIconButton icon="grid" :label="t.grid" :pressed="viewMode === 'grid'" @click="viewMode = 'grid'" />
+            <div class="h-row pager" role="group" :aria-label="t.pagination">
+              <ToolbarIconButton icon="first" :label="t.first" :disabled="page <= 1" @click="page = 1" />
+              <ToolbarIconButton icon="previous" :label="t.previous" :disabled="page <= 1" @click="page = Math.max(1, page - 1)" />
               <span class="ctl-label page-text">{{ page }} / {{ totalPages }}</span>
-              <ToolbarIconButton icon="next" label="下一页" :disabled="page >= totalPages" @click="page = Math.min(totalPages, page + 1)" />
+              <ToolbarIconButton icon="next" :label="t.next" :disabled="page >= totalPages" @click="page = Math.min(totalPages, page + 1)" />
             </div>
           </div>
         </div>
@@ -1442,7 +1444,7 @@ onBeforeUnmount(() => {
                 @dragleave="handleFolderDragLeave($event, 0)"
                 @drop="handleFolderDrop($event, 0)"
               >
-                全部文件
+                {{ t.all }}
               </button>
               <template v-for="item in breadcrumbs" :key="item.id">
                 <span class="crumb-sep">/</span>
@@ -1460,7 +1462,7 @@ onBeforeUnmount(() => {
               </template>
             </template>
             <span v-else class="ctl-label">
-              {{ keyword.trim() ? `搜索「${keyword.trim()}」` : CATEGORY_LABELS[activeNav] }}（共 {{ totalFiles }} 项）
+              {{ keyword.trim() ? t.searchResults(keyword.trim()) : CATEGORY_LABELS[activeNav] }} {{ t.total(totalFiles) }}
             </span>
           </div>
 
@@ -1468,20 +1470,20 @@ onBeforeUnmount(() => {
             <ToolbarIconButton
               v-if="activeNav !== 'trash'"
               icon="move"
-              label="移动到文件夹"
+              :label="t.moveToFolder"
               @click="openMoveModal(selectedIds, selectedFolderIds)"
             />
             <ToolbarIconButton
               v-if="activeNav !== 'trash' && selectedIds.length > 0"
               icon="delete"
-              label="批量移入回收站"
+              :label="t.batchTrash"
               danger
               @click="handleBatchTrash"
             />
             <ToolbarIconButton
               v-else-if="activeNav === 'trash' && selectedIds.length > 0"
               icon="restore"
-              label="批量恢复"
+              :label="t.batchRestore"
               @click="handleBatchRestore"
             />
           </div>
@@ -1490,17 +1492,17 @@ onBeforeUnmount(() => {
         <!-- File Content Area -->
         <div class="content-scroll">
           <div v-if="draggingOver" class="drop-overlay">
-            释放文件立即分片上传至 Telegram 私有频道
+            {{ t.drop }}
           </div>
 
           <div v-if="loading && files.length === 0 && folders.length === 0" class="empty-box">
-            <LoadingSpinner label="正在加载云盘数据..." />
+            <LoadingSpinner :label="t.loading" />
           </div>
 
           <div v-else-if="files.length === 0 && folders.length === 0" class="empty-box">
-            <div class="empty-title">暂无文件</div>
+            <div class="empty-title">{{ t.empty }}</div>
             <div class="empty-desc">
-              可直接拖拽本地文件到此处上传，或点击浏览器右上角插件图标一键嗅探并转存网页图片、视频与文档。
+              {{ t.emptyHint }}
             </div>
           </div>
 
@@ -1508,18 +1510,18 @@ onBeforeUnmount(() => {
           <div v-else-if="viewMode === 'list'" class="file-table">
             <div class="table-row table-head">
               <div class="col-check">
-                <input type="checkbox" :checked="allSelected" @change="toggleSelectAll" />
+                <input type="checkbox" :aria-label="t.selectAll" :checked="allSelected" @change="toggleSelectAll" />
               </div>
               <div class="col-name">
-                <span>文件名</span>
+                <span>{{ t.name }}</span>
                 <span v-if="selectedCount > 0" class="grid-selected-meta">
-                  已选中 {{ selectedCount }} 个文件/文件夹
+                  {{ t.selected(selectedCount) }}
                 </span>
               </div>
-              <div class="col-size">大小</div>
-              <div class="col-type">类型</div>
-              <div class="col-time">时间</div>
-              <div class="col-ops">操作</div>
+              <div class="col-size">{{ t.size }}</div>
+              <div class="col-type">{{ t.type }}</div>
+              <div class="col-time">{{ t.time }}</div>
+              <div class="col-ops">{{ t.actions }}</div>
             </div>
 
             <!-- Folders -->
@@ -1542,6 +1544,7 @@ onBeforeUnmount(() => {
               <div class="col-check">
                 <input
                   type="checkbox"
+                  :aria-label="folder.name"
                   :checked="selectedFolderIds.includes(folder.id!)"
                   @change="toggleFolderSelect(folder.id!)"
                 />
@@ -1551,7 +1554,7 @@ onBeforeUnmount(() => {
                 <input
                   v-if="editingTarget?.kind === 'folder' && editingTarget.id === folder.id"
                   v-model="editingName"
-                  type="text"
+                  type="text" :aria-label="t.rename"
                   class="ctl-input inline-rename-input"
                   @click.stop
                   @blur="commitInlineRename"
@@ -1561,13 +1564,13 @@ onBeforeUnmount(() => {
                 <span v-else class="name-text">{{ folder.name }}</span>
               </div>
               <div class="col-size">-</div>
-              <div class="col-type">文件夹</div>
+              <div class="col-type">{{ t.folder }}</div>
               <div class="col-time">{{ formatDateTime(folder.updatedAt) }}</div>
               <div class="col-ops h-row">
-                <ToolbarIconButton icon="open" label="打开" @click="openFolder(folder.id!)" />
-                <ToolbarIconButton icon="move" label="移动到" @click="openMoveModal([], [folder.id!])" />
-                <ToolbarIconButton icon="rename" label="重命名" @click="handleRenameFolder(folder)" />
-                <ToolbarIconButton icon="delete" label="删除空文件夹" danger @click="handleDeleteFolder(folder)" />
+                <ToolbarIconButton icon="open" :label="t.open" @click="openFolder(folder.id!)" />
+                <ToolbarIconButton icon="move" :label="t.move" @click="openMoveModal([], [folder.id!])" />
+                <ToolbarIconButton icon="rename" :label="t.rename" @click="handleRenameFolder(folder)" />
+                <ToolbarIconButton icon="delete" :label="t.deleteFolder" danger @click="handleDeleteFolder(folder)" />
               </div>
             </div>
 
@@ -1585,6 +1588,7 @@ onBeforeUnmount(() => {
               <div class="col-check">
                 <input
                   type="checkbox"
+                  :aria-label="file.name"
                   :checked="selectedIds.includes(file.id!)"
                   @change="toggleRowSelect(file.id!)"
                 />
@@ -1600,7 +1604,7 @@ onBeforeUnmount(() => {
                 <input
                   v-if="editingTarget?.kind === 'file' && editingTarget.id === file.id"
                   v-model="editingName"
-                  type="text"
+                  type="text" :aria-label="t.rename"
                   class="ctl-input inline-rename-input"
                   @click.stop
                   @blur="commitInlineRename"
@@ -1609,7 +1613,7 @@ onBeforeUnmount(() => {
                 />
                 <span v-else class="name-text" :title="file.name">{{ file.name }}</span>
                 <span v-if="file.chunks.length > 1" class="chunk-tag">
-                  {{ file.chunks.length }}片
+                  {{ t.parts(file.chunks.length) }}
                 </span>
               </div>
               <div class="col-size">{{ formatBytes(file.size) }}</div>
@@ -1617,23 +1621,23 @@ onBeforeUnmount(() => {
               <div class="col-time">{{ formatDateTime(file.createdAt) }}</div>
               <div class="col-ops h-row">
                 <template v-if="activeNav !== 'trash'">
-                  <ToolbarIconButton icon="preview" label="预览" @click="handlePreview(file)" />
-                  <ToolbarIconButton icon="download" label="下载" @click="handleDownload(file)" />
-                  <ToolbarIconButton icon="move" label="移动到" @click="openMoveModal([file.id!])" />
-                  <ToolbarIconButton icon="rename" label="重命名" @click="handleRenameFile(file)" />
-                  <ToolbarIconButton icon="delete" label="删除" danger @click="handleTrashFile(file)" />
+                  <ToolbarIconButton icon="preview" :label="t.preview" @click="handlePreview(file)" />
+                  <ToolbarIconButton icon="download" :label="t.download" @click="handleDownload(file)" />
+                  <ToolbarIconButton icon="move" :label="t.move" @click="openMoveModal([file.id!])" />
+                  <ToolbarIconButton icon="rename" :label="t.rename" @click="handleRenameFile(file)" />
+                  <ToolbarIconButton icon="delete" :label="t.delete" danger @click="handleTrashFile(file)" />
                 </template>
                 <template v-else>
                   <ToolbarIconButton
                     icon="restore"
-                    label="恢复"
+                    :label="t.restore"
                     primary
                     :disabled="deleting"
                     @click="handleRestoreFile(file)"
                   />
                   <ToolbarIconButton
                     icon="purge"
-                    label="彻底删除"
+                    :label="t.purge"
                     danger
                     :disabled="deleting"
                     @click="handleHardDelete(file)"
@@ -1647,11 +1651,11 @@ onBeforeUnmount(() => {
           <div v-else class="grid-section">
             <div class="grid-head">
               <label class="ctl-label grid-select-all">
-                <input type="checkbox" :checked="allSelected" @change="toggleSelectAll" />
-                <span>全选</span>
+                <input type="checkbox" :aria-label="t.selectAll" :checked="allSelected" @change="toggleSelectAll" />
+                <span>{{ t.selectAll }}</span>
               </label>
               <span v-if="selectedCount > 0" class="grid-selected-meta">
-                已选中 {{ selectedCount }} 个文件/文件夹
+                {{ t.selected(selectedCount) }}
               </span>
             </div>
             <div class="grid-wrap">
@@ -1674,6 +1678,7 @@ onBeforeUnmount(() => {
               <label class="grid-check-wrap" @click.stop>
                 <input
                   type="checkbox"
+                  :aria-label="folder.name"
                   :checked="selectedFolderIds.includes(folder.id!)"
                   @change="toggleFolderSelect(folder.id!)"
                 />
@@ -1684,7 +1689,7 @@ onBeforeUnmount(() => {
               <input
                 v-if="editingTarget?.kind === 'folder' && editingTarget.id === folder.id"
                 v-model="editingName"
-                type="text"
+                type="text" :aria-label="t.rename"
                 class="ctl-input inline-rename-input grid-rename-input"
                 @click.stop
                 @blur="commitInlineRename"
@@ -1694,12 +1699,12 @@ onBeforeUnmount(() => {
               <div v-else class="grid-title" :title="folder.name" @click="openFolder(folder.id!)">
                 {{ folder.name }}
               </div>
-              <div class="grid-sub">文件夹</div>
+              <div class="grid-sub">{{ t.folder }}</div>
               <div class="h-row grid-actions">
-                <ToolbarIconButton icon="open" label="打开" @click="openFolder(folder.id!)" />
-                <ToolbarIconButton icon="move" label="移动到" @click="openMoveModal([], [folder.id!])" />
-                <ToolbarIconButton icon="rename" label="重命名" @click="handleRenameFolder(folder)" />
-                <ToolbarIconButton icon="delete" label="删除空文件夹" danger @click="handleDeleteFolder(folder)" />
+                <ToolbarIconButton icon="open" :label="t.open" @click="openFolder(folder.id!)" />
+                <ToolbarIconButton icon="move" :label="t.move" @click="openMoveModal([], [folder.id!])" />
+                <ToolbarIconButton icon="rename" :label="t.rename" @click="handleRenameFolder(folder)" />
+                <ToolbarIconButton icon="delete" :label="t.deleteFolder" danger @click="handleDeleteFolder(folder)" />
               </div>
             </div>
 
@@ -1716,6 +1721,7 @@ onBeforeUnmount(() => {
               <label class="grid-check-wrap" @click.stop>
                 <input
                   type="checkbox"
+                  :aria-label="file.name"
                   :checked="selectedIds.includes(file.id!)"
                   @change="toggleRowSelect(file.id!)"
                 />
@@ -1730,7 +1736,7 @@ onBeforeUnmount(() => {
               <input
                 v-if="editingTarget?.kind === 'file' && editingTarget.id === file.id"
                 v-model="editingName"
-                type="text"
+                type="text" :aria-label="t.rename"
                 class="ctl-input inline-rename-input grid-rename-input"
                 @click.stop
                 @blur="commitInlineRename"
@@ -1743,23 +1749,23 @@ onBeforeUnmount(() => {
               <div class="grid-sub">{{ formatBytes(file.size) }}</div>
               <div class="h-row grid-actions">
                 <template v-if="activeNav !== 'trash'">
-                  <ToolbarIconButton icon="preview" label="预览" @click="handlePreview(file)" />
-                  <ToolbarIconButton icon="download" label="下载" @click="handleDownload(file)" />
-                  <ToolbarIconButton icon="move" label="移动到" @click="openMoveModal([file.id!])" />
-                  <ToolbarIconButton icon="rename" label="重命名" @click="handleRenameFile(file)" />
-                  <ToolbarIconButton icon="delete" label="删除" danger @click="handleTrashFile(file)" />
+                  <ToolbarIconButton icon="preview" :label="t.preview" @click="handlePreview(file)" />
+                  <ToolbarIconButton icon="download" :label="t.download" @click="handleDownload(file)" />
+                  <ToolbarIconButton icon="move" :label="t.move" @click="openMoveModal([file.id!])" />
+                  <ToolbarIconButton icon="rename" :label="t.rename" @click="handleRenameFile(file)" />
+                  <ToolbarIconButton icon="delete" :label="t.delete" danger @click="handleTrashFile(file)" />
                 </template>
                 <template v-else>
                   <ToolbarIconButton
                     icon="restore"
-                    label="恢复"
+                    :label="t.restore"
                     primary
                     :disabled="deleting"
                     @click="handleRestoreFile(file)"
                   />
                   <ToolbarIconButton
                     icon="purge"
-                    label="彻底删除"
+                    :label="t.purge"
                     danger
                     :disabled="deleting"
                     @click="handleHardDelete(file)"
@@ -2210,9 +2216,7 @@ onBeforeUnmount(() => {
 }
 
 .notice-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .notice-ok {
@@ -2630,9 +2634,24 @@ onBeforeUnmount(() => {
   margin-top: auto;
 }
 
+@media (max-width: 950px) {
+  .file-table { min-width: 0; }
+  .table-row { flex-wrap: wrap; }
+  .table-row .col-name { min-width: 0; flex-basis: calc(100% - 40px); }
+  .table-head .col-size, .table-head .col-type,
+  .table-head .col-time, .table-head .col-ops { display: none; }
+  .table-row:not(.table-head) .col-name { padding-block: 5px; }
+  .col-size, .col-type, .col-time { width: auto; margin-right: 10px; }
+  .col-ops { margin-left: auto; }
+  .table-row:not(.table-head) .col-ops { margin-top: 5px; }
+}
 @media (max-width: 600px) {
   .sidebar { width: 46px; padding: 5px; }
-  .sidebar .nav-label, .sidebar .nav-count, .sidebar .pool-card { display: none; }
+  .sidebar .nav-label, .sidebar .nav-count, .pool-card > :not(.account-head), .account-info { display: none; }
+  .pool-card { padding: 0; border: 0; background: transparent; }
+  .account-head { justify-content: center; margin-bottom: 0; }
+  .account-head :deep(.toolbar-tip) { inset-inline: 0 auto; }
+  .sidebar:has(.account-head:hover), .sidebar:has(.account-head:focus-within) { overflow: visible; z-index: 2; }
   .sidebar .nav-item { justify-content: center; padding: 5px; }
   .grid-card { max-width: 100%; }
 }

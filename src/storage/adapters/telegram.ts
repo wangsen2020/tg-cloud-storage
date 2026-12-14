@@ -1,3 +1,4 @@
+import { storageText as t } from '../../shared/i18n/storage';
 import type { ChunkRef, TgConfig } from '../../shared/types';
 import type { ConnectionInfo, StorageAdapter } from './types';
 
@@ -124,13 +125,13 @@ export class TelegramBotAdapter implements StorageAdapter {
 
   private ensureToken(): void {
     if (!this.botToken) {
-      throw new Error('请先填写 Telegram Bot Token');
+      throw new Error(t.tokenRequired);
     }
   }
 
   private ensureConfigured(): void {
     if (!this.botToken || !this.chatId) {
-      throw new Error('请先在设置中配置 Telegram Bot Token 与频道 Chat ID');
+      throw new Error(t.credentials);
     }
   }
 
@@ -163,7 +164,7 @@ export class TelegramBotAdapter implements StorageAdapter {
       } catch (err) {
         clearTimeout(timer);
         if (err instanceof Error && err.name === 'AbortError') {
-          throw new Error('连接 Telegram API 超时，请确认当前网络或代理可访问 api.telegram.org');
+          throw new Error(t.timeout);
         }
         throw err;
       } finally {
@@ -183,9 +184,9 @@ export class TelegramBotAdapter implements StorageAdapter {
         continue;
       }
 
-      if(data.ok===false && data.error_code && data.error_code<500) throw new TelegramRejected(data.description || 'Telegram 拒绝请求');
+      if(data.ok===false && data.error_code && data.error_code<500) throw new TelegramRejected(data.description || t.rejected);
       throw new Error(
-        data.description || `Telegram API 请求失败 (${response.status} ${method})`
+        data.description || t.apiFailed(response.status, method)
       );
     }
   }
@@ -281,7 +282,7 @@ export class TelegramBotAdapter implements StorageAdapter {
 
       onProgress?.(
         Math.round((index / totalChunks) * 100),
-        `分片 ${index + 1}/${totalChunks}`
+        t.part(index + 1, totalChunks)
       );
 
       const form = new FormData();
@@ -309,7 +310,7 @@ export class TelegramBotAdapter implements StorageAdapter {
 
       const fileId = extractMessageFileId(msg);
       if (!fileId) {
-        throw new Error(`Telegram 未返回分片 ${index + 1} 的 file_id`);
+        throw new Error(t.missingId(index + 1));
       }
 
       const ref = {
@@ -323,7 +324,7 @@ export class TelegramBotAdapter implements StorageAdapter {
 
       onProgress?.(
         Math.round(((index + 1) / totalChunks) * 100),
-        `分片 ${index + 1}/${totalChunks}`
+        t.part(index + 1, totalChunks)
       );
     }
 
@@ -337,7 +338,7 @@ export class TelegramBotAdapter implements StorageAdapter {
   ): Promise<Blob> {
     this.ensureConfigured();
     if (!chunks.length) {
-      throw new Error('文件没有可用的分片引用');
+      throw new Error(t.noParts);
     }
 
     const ordered = [...chunks].sort((a, b) => a.index - b.index);
@@ -347,26 +348,26 @@ export class TelegramBotAdapter implements StorageAdapter {
       const chunk = ordered[i];
       onProgress?.(
         Math.round((i / ordered.length) * 100),
-        `拉取分片 ${i + 1}/${ordered.length}`
+        t.downloading(i + 1, ordered.length)
       );
 
       const fileInfo = await this.requestApi<TgFileInfo>(
         `getFile?file_id=${encodeURIComponent(chunk.fileId)}`
       );
       if (!fileInfo.file_path) {
-        throw new Error(`分片 ${i + 1} 缺少 file_path`);
+        throw new Error(t.missingPath(i + 1));
       }
 
       const fileUrl = `${this.apiBase}/file/bot${this.botToken}/${fileInfo.file_path}`;
       const res = await this.fetchImpl(fileUrl);
       if (!res.ok) {
-        throw new Error(`下载分片 ${i + 1} 失败 (${res.status})`);
+        throw new Error(t.downloadFailed(i + 1, res.status));
       }
       parts.push(await res.arrayBuffer());
 
       onProgress?.(
         Math.round(((i + 1) / ordered.length) * 100),
-        `拉取分片 ${i + 1}/${ordered.length}`
+        t.downloading(i + 1, ordered.length)
       );
     }
 
@@ -382,12 +383,12 @@ export class TelegramBotAdapter implements StorageAdapter {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ chat_id: this.chatId, message_id: messageId })
         });
-        if (!deleted) throw new Error('Telegram 未确认删除');
+        if (!deleted) throw new Error(t.unconfirmed);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         if (/message to delete not found/i.test(message)) continue;
         if (/message can(?:not|'t) be deleted/i.test(message)) {
-          throw new Error('Telegram 拒绝删除频道消息。消息超出 48 小时或机器人无删除权限时，请在频道中手动删除。');
+          throw new Error(t.deleteRejected);
         }
         throw err;
       }
@@ -404,7 +405,7 @@ export class TelegramBotAdapter implements StorageAdapter {
     );
     if (refs.length===1) return {fileId:refs[0].fileId,messageId:refs[0].messageId};
     const manifest=new Blob([JSON.stringify({format:'tg-cloud-index-parts-v1',parts:refs})],{type:'application/json'});
-    if(manifest.size>this.chunkSizeBytes) throw Error('索引分片清单超出单片容量');
+    if(manifest.size>this.chunkSizeBytes) throw Error(t.manifestTooLarge);
     const [head]=await this.uploadBlob(manifest,'tg-cloud-index-parts.json','application/json');
     return {fileId:head.fileId,messageId:head.messageId};
   }

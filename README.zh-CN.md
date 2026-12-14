@@ -1,13 +1,13 @@
 **语言选择：** [English](./README.md) | **简体中文** | [Русский](./README.ru.md) | [Español](./README.es.md) | [Português (Brasil)](./README.pt-BR.md) | [हिन्दी](./README.hi.md) | [Bahasa Indonesia](./README.id.md) | [العربية](./README.ar.md)
 
-[![官网介绍](https://img.shields.io/badge/GoodExts%20官网-goodexts.com%2Fzh%2Ftg--cloud--drive-06a7ff?style=flat-square&labelColor=0b1116)](https://goodexts.com/zh/tg-cloud-drive) [![博客教程](https://img.shields.io/badge/使用教程-图文详解与配置指南-10b981?style=flat-square&labelColor=0b1116)](https://goodexts.com/zh/blog/tg-cloud-drive-web-media-library) [![Chrome Web Store](https://img.shields.io/badge/Chrome%20商店-审核中%20(v0.9.3)-f59e0b?style=flat-square&labelColor=0b1116&logo=googlechrome&logoColor=white)](https://github.com/wangsen2020/tg-cloud-storage/releases) [![Manifest V3](https://img.shields.io/badge/Manifest-V3-06a7ff?style=flat-square&labelColor=0b1116)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3) [![MIT License](https://img.shields.io/badge/License-MIT-06a7ff?style=flat-square&labelColor=0b1116)](./LICENSE)
+[![官网介绍](https://img.shields.io/badge/GoodExts%20官网-goodexts.com%2Fzh%2Ftg--cloud--drive-06a7ff?style=flat-square&labelColor=0b1116)](https://goodexts.com/zh/tg-cloud-drive) [![博客教程](https://img.shields.io/badge/使用教程-图文详解与配置指南-10b981?style=flat-square&labelColor=0b1116)](https://goodexts.com/zh/blog/tg-cloud-drive-web-media-library) [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install-16803e?style=flat-square&labelColor=0b1116&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/okalilfakkdecbfnginggkbgnobdkgbe) [![Manifest V3](https://img.shields.io/badge/Manifest-V3-06a7ff?style=flat-square&labelColor=0b1116)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3) [![MIT License](https://img.shields.io/badge/License-MIT-06a7ff?style=flat-square&labelColor=0b1116)](./LICENSE)
 
-# TGCloud（GoodExts TGCloud）· v0.9.3
+# TGCloud（GoodExts TGCloud）· v0.11.0
 
 > **官网介绍与教程入口：** 完整功能介绍请访问 **[GoodExts TGCloud 中文官网](https://goodexts.com/zh/tg-cloud-drive)**，配置上手请查看 **[Telegram 云盘与网页媒体库图文博客教程](https://goodexts.com/zh/blog/tg-cloud-drive-web-media-library)**（[隐私政策](./PRIVACY.md) · [在线隐私声明](https://goodexts.com/zh/tg-cloud-drive/privacy)）。  
-> **Chrome 应用商店审核状态：** `v0.9.3` 当前正在商店审核中（扩展 ID：`okalilfakkdecbfnginggkbgnobdkgbe`），过审后将在本栏第一时间补充 Chrome Web Store 一键安装详情链接；在此期间可从 [GitHub Releases](https://github.com/wangsen2020/tg-cloud-storage/releases) 下载或本地构建 `dist/` 加载使用。
+> **[从 Chrome 应用商店安装 TGCloud](https://chromewebstore.google.com/detail/okalilfakkdecbfnginggkbgnobdkgbe)** · 新版本通过审核后由 Chrome 推送。
 
-**把 Telegram 私有频道变成完全免费、无限容量、不限速的浏览器私人云盘。**  
+**把网页图片、视频和文档直接保存到自己的 Telegram 私有频道，在浏览器里按文件夹整理、预览文件，编辑支持的文档。**
 无需命令行、无需购买服务器或部署 Docker，在 Chrome / Edge 中安装即可一键嗅探并转存网页图片、视频与 Office/PDF 文档。
 
 ---
@@ -28,7 +28,7 @@
 
 ---
 
-## 核心特性（`v0.9.3`）
+## 核心特性（`v0.11.0`）
 
 - **完全免费 · 无限容量 · 数据私有**：只需绑定你自己的 Telegram Bot 与私有频道，所有文件与配置仅存于你的浏览器与私人频道，不经过任何开发者存储服务器。
 - **网页资源嗅探与右键一键转存（Popup + 右键菜单）**：自动识别当前网页 DOM 与网络媒体流中的图片、视频、PDF/Word/Excel/压缩包，支持分类筛选与批量转存至指定目录。
@@ -39,7 +39,7 @@
 - **桌面级网盘体验（Element Plus + 浅色/暗黑双主题）**：
   - 支持列表 / 网格双视图、右上角一键切换并持久化暗黑模式、顶部栏浏览器式导航历史（后退 / 前进 / 刷新 / 搜索）、网格顶部左对齐「全选」、拖拽移入文件夹、多选右键「移动到」、点击原位内联重命名（失焦/回车自动保存）；
   - **系统设置弹窗**：提供本地数据概览、JSON 索引备份与恢复、多云存储引擎管理、自定义分页条数（`10/20/50/100`）、5000 条 FIFO 执行/异常日志、版本历史与 Dexie 升级记录。
-- **国际化多语言支持**：默认回退英文（`en`），内置简体中文（`zh_CN`）及 Telegram 全球前 6 语种（`ru`、`es`、`pt_BR`、`hi`、`id`、`ar`）。
+- **界面语言**跟随 Chrome，支持简体中文、英文、印尼语、巴西葡萄牙语和俄语，其他语言默认显示英文。扩展名称、简介和工具栏标题支持 8 种语言。
 
 ---
 

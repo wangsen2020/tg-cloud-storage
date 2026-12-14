@@ -1,0 +1,20 @@
+{
+  "urlChanged": "The video URL changed. Return to the video and select Save again.",
+  "videoHttp": "Telegram returned HTTP {status}. Check that the video plays and try again.",
+  "noVideo": "Telegram hasn’t provided the original video yet.",
+  "unverified": "Can’t verify this video part. Play the video and try again.",
+  "invalidPart": "The video part is out of sequence or too large. Try again.",
+  "emptyPart": "Empty video part. Try again.",
+  "lengthMismatch": "Unexpected video part size. Try again.",
+  "incompletePart": "Incomplete video part. Try again.",
+  "videoTimeout": "Couldn’t connect to Telegram or the video timed out. Check that it plays and try again.",
+  "sourceChanged": "The video URL changed. Return to the video and select Save again.",
+  "sizeLimit": "The media exceeds the {limit} MiB limit. Reload the page and try again.",
+  "mediaHttp": "Telegram returned HTTP {status}. Play the video before saving.",
+  "noMedia": "Telegram hasn’t provided the original media yet.",
+  "invalidSize": "Invalid media size or file too large. Reload the page and try again.",
+  "rangeFailed": "Can’t verify the Telegram video part.",
+  "sequence": "Telegram video parts are out of sequence. Try again.",
+  "truncated": "Incomplete video part. Try again.",
+  "mediaTimeout": "Couldn’t read the media from Telegram. Check playback and try again."
+}

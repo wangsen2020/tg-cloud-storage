@@ -1,3 +1,4 @@
+import zhMedia from '../src/shared/i18n/messages/media/zh-CN.json';
 import { it, expect, vi } from 'vitest';
 import { readTelegramMedia, readTelegramMediaRange, telegramMediaLimit } from '../src/shared/telegram-page-media';
 import { collectTelegramVideo } from '../src/background/telegram-media';
@@ -18,11 +19,11 @@ it.each(['https://web.telegram.org/k/stream/test', 'blob:https://web.telegram.or
     fetchMock.mockResolvedValueOnce(new Response(new Uint8Array([1]), {
       status:206, headers:{'Content-Type':'video/mp4','Content-Range':'bytes 3-3/28000000'}
     }));
-    expect(await readTelegramMediaRange(stream, 2)).toEqual({ok:false,error:expect.stringContaining('不连续')});
+    expect(await readTelegramMediaRange(stream, 2)).toEqual({ok:false,error:expect.stringContaining('out of sequence')});
     fetchMock.mockResolvedValueOnce(new Response(new Uint8Array([1]), {
       status:206, headers:{'Content-Type':'image/jpeg','Content-Range':'bytes 2-2/28000000'}
     }));
-    expect(await readTelegramMediaRange(stream, 2)).toEqual({ok:false,error:expect.stringContaining('原视频')});
+    expect(await readTelegramMediaRange(stream, 2, zhMedia)).toEqual({ok:false,error:expect.stringContaining('原视频')});
   } finally { player.remove(); vi.unstubAllGlobals(); }
 });
 
@@ -40,7 +41,7 @@ it('collects a >24 MiB video with bounded messages, retries only the failed read
   const broken = vi.fn().mockResolvedValueOnce({ok:false,error:'temporary'})
     .mockResolvedValueOnce({ok:true,mimeType:'video/mp4',data:'AQI=',next:2,total:3})
     .mockResolvedValueOnce({ok:true,mimeType:'video/mp4',data:'Aw==',next:3,total:4});
-  await expect(collectTelegramVideo(broken)).rejects.toThrow('不一致');
+  await expect(collectTelegramVideo(broken)).rejects.toThrow('inconsistent');
   expect(broken.mock.calls.map(args=>args[0])).toEqual([0,0,2]);
 });
 
@@ -59,7 +60,7 @@ it('assembles Telegram video ranges and refuses a JPEG response for a video', as
     const media = await readTelegramMedia(stream, true, telegramMediaLimit);
     expect(media).toEqual({ ok: true, mimeType: 'video/mp4', data: 'AQID' });
     expect(fetchMock).toHaveBeenNthCalledWith(2, stream, expect.objectContaining({ headers: { Range: 'bytes=2-' } }));
-    expect(await readTelegramMedia(stream, true, telegramMediaLimit)).toEqual({ok:false,error:expect.stringContaining('原媒体')});
+    expect(await readTelegramMedia(stream, true, telegramMediaLimit)).toEqual({ok:false,error:expect.stringContaining('original media')});
   } finally {
     vi.unstubAllGlobals();
   }

@@ -18,7 +18,7 @@ describe('TelegramBotAdapter', () => {
       { fetchImpl: fetchMock }
     );
     await expect(adapter.deleteChunks([{ index: 0, fileId: 'part', messageId: 12, size: 1 }]))
-      .rejects.toThrow('Telegram 拒绝删除频道消息');
+      .rejects.toThrow('Telegram refused to delete the channel message');
   });
 
   it('tests connection using getMe and getChat', async () => {

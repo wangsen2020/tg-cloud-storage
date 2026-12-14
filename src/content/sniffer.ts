@@ -1,3 +1,4 @@
+import { contentText as t } from '../shared/i18n/content';
 import { isDocumentUrl } from './document-links';
 import { mountMediaSave } from './media-save';
 import {
@@ -239,7 +240,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
         } catch (err) {
           sendResponse({
             ok: false,
-            error: err instanceof Error ? err.message : '页面资源扫描失败'
+            error: err instanceof Error ? err.message : t.scanFailed
           });
         }
         return true;
@@ -254,7 +255,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
           .catch((err) =>
             sendResponse({
               ok: false,
-              error: err instanceof Error ? err.message : 'Telegram Web 自动配置失败'
+              error: err instanceof Error ? err.message : t.setupFailed
             })
           );
         return true;

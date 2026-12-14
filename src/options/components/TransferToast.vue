@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { editorText as t } from '../../shared/i18n/editor';
 import { onBeforeUnmount, reactive, watch } from 'vue';
 import type { TransferTask } from '../../shared/types';
 
@@ -88,14 +89,14 @@ onBeforeUnmount(() => {
     >
       <div class="toast-head">
         <span class="toast-name" :title="task.name">
-          {{ task.kind === 'upload' ? '上传' : '下载' }} · {{ task.name }}
+          {{ task.kind === 'upload' ? t.upload : t.download }} · {{ task.name }}
         </span>
         <button
           v-if="task.kind === 'upload' && task.status !== 'done'"
           type="button"
           class="ctl-btn toast-action-btn"
-          :title="task.status === 'error' ? '继续上传' : '当前分片完成后暂停'"
-          :aria-label="task.status === 'error' ? '继续上传' : '暂停上传'"
+          :title="task.status === 'error' ? t.resume : t.pauseAfter"
+          :aria-label="task.status === 'error' ? t.resume : t.pause"
           @click="emit(task.status === 'error' ? 'resume' : 'pause', task.id)"
         >
           {{ task.status === 'error' ? '▶' : 'Ⅱ' }}
@@ -103,7 +104,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="ctl-btn toast-close"
-          aria-label="关闭通知"
+          :aria-label="t.dismiss"
           @click="emit('dismiss', task.id)"
         >
           ×
@@ -120,7 +121,7 @@ onBeforeUnmount(() => {
         />
       </div>
       <div class="toast-meta">
-        <span v-if="task.status === 'error'" class="meta-err">{{ task.error || '失败' }}</span>
+        <span v-if="task.status === 'error'" class="meta-err">{{ task.error || t.failed }}</span>
         <span v-else>{{ task.detail || `${task.progress}%` }}</span>
         <span>{{ task.progress }}%</span>
       </div>

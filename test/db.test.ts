@@ -156,7 +156,7 @@ describe('TgCloudDatabase (Dexie virtual drive)', () => {
     );
 
     expect((await testDb.folderCounts.get(folderA.id!))?.count).toBe(1);
-    await expect(deleteFolder(folderA.id!, testDb)).rejects.toThrow('文件夹内仍有文件');
+    await expect(deleteFolder(folderA.id!, testDb)).rejects.toThrow('folder still contains files');
 
     const moved = await moveFiles([f1.id!, f2.id!], folderB.id!, testDb);
     expect(moved).toBe(2);
@@ -203,8 +203,8 @@ describe('TgCloudDatabase (Dexie virtual drive)', () => {
     const target = await createFolder(0, '目标目录', testDb);
 
     // Prevent moving parent into itself or its descendant
-    await expect(moveFolders([parent.id!], parent.id!, testDb)).rejects.toThrow('不能将文件夹移动到自身或其子文件夹中');
-    await expect(moveFolders([parent.id!], child.id!, testDb)).rejects.toThrow('不能将文件夹移动到自身或其子文件夹中');
+    await expect(moveFolders([parent.id!], parent.id!, testDb)).rejects.toThrow('move a folder into itself or one of its subfolders');
+    await expect(moveFolders([parent.id!], child.id!, testDb)).rejects.toThrow('move a folder into itself or one of its subfolders');
 
     // Move child to target
     expect(await moveFolders([child.id!], target.id!, testDb)).toBe(1);
@@ -212,6 +212,6 @@ describe('TgCloudDatabase (Dexie virtual drive)', () => {
 
     // Duplicate name guard
     await createFolder(0, '子目录', testDb);
-    await expect(moveFolders([child.id!], 0, testDb)).rejects.toThrow('同名文件夹');
+    await expect(moveFolders([child.id!], 0, testDb)).rejects.toThrow('already contains a folder named');
   });
 });

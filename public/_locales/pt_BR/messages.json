@@ -1,11 +1,11 @@
 {
   "extName": {
-    "message": "TGCloud - Nuvem Telegram Grátis e Ilimitada"
+    "message": "TGCloud — Armazenamento em nuvem grátis no Telegram"
   },
   "extDesc": {
-    "message": "Transforme o Telegram em uma nuvem privada grátis e ilimitada. Salve imagens, vídeos e documentos em um clique."
+    "message": "Salve imagens, vídeos e documentos da web em um canal privado do Telegram com um clique. Organize seus arquivos em pastas."
   },
   "extActionTitle": {
-    "message": "TGCloud - Nuvem Telegram Grátis"
+    "message": "Salvar no Telegram com o TGCloud"
   }
 }

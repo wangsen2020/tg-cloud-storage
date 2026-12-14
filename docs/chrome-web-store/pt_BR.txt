@@ -1,0 +1,11 @@
+Com o TGCloud, você pode usar o Telegram como nuvem para guardar imagens, vídeos e documentos que encontra na web. Salve um PDF direto do Chrome no seu canal privado, sem precisar baixar o arquivo e enviá-lo de novo.
+
+Para salvar vários arquivos de uma vez, abra a extensão, selecione os itens encontrados na página e escolha a pasta de destino.
+
+• Organize fotos, vídeos e documentos em pastas por assunto ou projeto.
+• Visualize arquivos compatíveis no próprio navegador.
+• Faça uma cópia do índice para recuperar a organização das pastas em outro computador.
+
+Para começar a usar o armazenamento em nuvem grátis, você precisa de uma conta do Telegram, de um bot próprio e de um canal privado. O guia da extensão ajuda na configuração. Os arquivos ficam no seu canal e o índice fica no navegador. Faça um backup do índice antes de remover a extensão ou mudar de perfil no Chrome.
+
+Mantenha a página aberta até o fim da leitura. Valem as permissões do site e os limites do Telegram. A interface segue o idioma do Chrome e está disponível em português do Brasil, inglês, chinês simplificado, indonésio e russo.

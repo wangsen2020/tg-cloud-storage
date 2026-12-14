@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { editorText as t } from '../../shared/i18n/editor';
 import { ref, watch } from 'vue';
 
 const props = defineProps<{
@@ -26,7 +27,7 @@ async function loadFromBlob(nextBlob: Blob) {
       content.value = await nextBlob.text();
     }
   } catch (err) {
-    emit('error', err instanceof Error ? err.message : '读取文本文件失败');
+    emit('error', err instanceof Error ? err.message : t.textFailed);
   }
 }
 
@@ -37,7 +38,7 @@ function handleInput(ev: Event) {
 
 function exportBlob(): { blob: Blob; mimeType: string } {
   if (truncated.value) {
-    throw new Error('文件超过 5 MB 仅支持截断预览，暂不支持直接保存');
+    throw new Error(t.tooLarge);
   }
   const lower = props.filename.toLowerCase();
   const mimeType = lower.endsWith('.json')
@@ -73,7 +74,7 @@ watch(
           :class="{ 'ctl-btn-primary': mode === 'read' }"
           @click="mode = 'read'"
         >
-          阅读模式
+          {{ t.read }}
         </button>
         <button
           type="button"
@@ -82,11 +83,11 @@ watch(
           :disabled="truncated"
           @click="mode = 'edit'"
         >
-          在线编辑
+          {{ t.edit }}
         </button>
       </div>
       <span class="ctl-label">
-        {{ truncated ? '文件超过 5 MB，仅预览前 512 KB' : `共 ${content.length} 字符` }}
+        {{ truncated ? t.truncated : t.characters(content.length) }}
       </span>
     </div>
 

@@ -1,3 +1,4 @@
+import { backgroundText as t } from '../shared/i18n/background';
 import { db } from '../storage/db';
 import { runUpload, stageUpload } from '../storage/uploads';
 import { getConfig } from '../storage/config';
@@ -9,10 +10,10 @@ const xdownIds = new Set([
   'adokilhlokjpbkaldcogplkbhkffglgh'
 ]);
 const mediaUrl = (raw: unknown, host: string) => {
-  if (typeof raw !== 'string') throw Error('媒体地址无效');
+  if (typeof raw !== 'string') throw Error(t.invalidUrl);
   const url = new URL(raw);
   if (url.origin !== 'https://' + host || url.username || url.password)
-    throw Error('不支持此媒体来源');
+    throw Error(t.unsupported);
   return url.href;
 };
 export function connectDrive(update: (task: TransferTask) => void) {
@@ -41,18 +42,18 @@ export function connectDrive(update: (task: TransferTask) => void) {
         });
       let percent = 0;
       try {
-        report('running', 0, '准备上传');
+        report('running', 0, t.preparing);
         await runUpload(id, (p, d) => {
           percent = p;
           report('running', p, d);
         });
-        report('done', 100, '已存入 TG 云盘');
+        report('done', 100, t.savedToDrive);
       } catch (e) {
         report(
           'error',
           percent,
           undefined,
-          e instanceof Error ? e.message : '上传失败'
+          e instanceof Error ? e.message : t.uploadFailed
         );
       }
     } finally {
@@ -80,7 +81,7 @@ export function connectDrive(update: (task: TransferTask) => void) {
         !msg.requestId.length ||
         msg.requestId.length > 512
       )
-        throw Error('无效任务编号');
+        throw Error(t.invalidTask);
       const config = await getConfig();
       const id = 'xdown:' + config.chatId + ':' + msg.requestId;
       const status = await stageUpload({

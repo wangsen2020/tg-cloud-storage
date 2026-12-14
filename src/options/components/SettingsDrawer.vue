@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { uiMessages } from '../../shared/i18n/messages/ui';
+import { editorText as t } from '../../shared/i18n/editor';
+import { RichMessage } from '../../shared/i18n/RichMessage';
 import { ref, watch } from 'vue';
 import { ElInput, ElInputNumber, ElOption, ElSelect } from 'element-plus';
 import type { CloudFolderRecord, TgConfig } from '../../shared/types';
@@ -57,12 +60,12 @@ async function handleTestConnection() {
     const info = await adapter.testConnection();
     testStatus.value = {
       ok: true,
-      text: `连接成功：机器人 ${info.botUsername} 已绑定「${info.chatTitle}」`
+      text: t.connected(info.botUsername, info.chatTitle)
     };
   } catch (err) {
     testStatus.value = {
       ok: false,
-      text: err instanceof Error ? err.message : '连接测试失败'
+      text: err instanceof Error ? err.message : t.connectionFailed
     };
   } finally {
     testing.value = false;
@@ -81,35 +84,35 @@ function openGuidePage() {
   <div v-if="visible" class="drawer-mask" @click.self="emit('close')">
     <div class="drawer-panel">
       <div class="modal-header">
-        <h3 class="modal-title">Telegram 存储配置</h3>
+        <h3 class="modal-title">{{ t.settings }}</h3>
         <div class="h-row">
-          <ToolbarIconButton icon="guide" label="详细教程" @click="openGuidePage" />
-          <ToolbarIconButton icon="close" label="关闭" @click="emit('close')" />
+          <ToolbarIconButton icon="guide" :label="t.guide" @click="openGuidePage" />
+          <ToolbarIconButton icon="close" :label="t.close" @click="emit('close')" />
         </div>
       </div>
 
       <div class="drawer-body">
         <div class="guide-box">
-          <div class="guide-title">3 步零成本接入 Telegram 无限网盘</div>
+          <div class="guide-title">{{ t.setup }}</div>
           <div class="guide-step">
-            1. 在 Telegram 找 <strong>@BotFather</strong> 发送 <code>/newbot</code> 获取 Bot Token。
+            <RichMessage :text="t.createBotHelp" />
             <GuideScreenshotTip
               src="./guides/botfather-token.svg"
-              title="@BotFather: /newbot & Copy HTTP API Token"
+              :title="uiMessages.page.bot"
             />
           </div>
           <div class="guide-step">
-            2. 新建私有频道（Private Channel），点频道右上角铅笔 ✎ → Administrators → 添加机器人并点右上角 ✓ 保存。
+            {{ t.second }}
             <GuideScreenshotTip
               src="./guides/tg-channel-admin.svg"
-              title="5 Steps: Pencil Edit -> Administrators -> Blue Person+ -> Search Bot -> Checkmark"
+              :title="uiMessages.page.admin"
             />
           </div>
-          <div class="guide-step">3. 填写频道 Chat ID（通常为 <code>-100xxxxxxxxxx</code>）后点击“测试连接”。</div>
+          <div class="guide-step"><RichMessage :text="t.enterIdHelp" /></div>
         </div>
 
         <div class="form-row">
-          <label class="ctl-label form-label" for="cfg-bot-token">Bot Token</label>
+          <label class="ctl-label form-label" for="cfg-bot-token">{{ uiMessages.page.token }}</label>
           <el-input
             id="cfg-bot-token"
             v-model="botToken"
@@ -117,27 +120,27 @@ function openGuidePage() {
             show-password
             clearable
             class="form-control"
-            placeholder="例如 123456789:AAH..."
+            :placeholder="t.tokenPlaceholder"
             @blur="persistNow"
             @change="persistNow"
           />
         </div>
 
         <div class="form-row">
-          <label class="ctl-label form-label" for="cfg-chat-id">频道 Chat ID</label>
+          <label class="ctl-label form-label" for="cfg-chat-id">{{ t.chatId }}</label>
           <el-input
             id="cfg-chat-id"
             v-model="chatId"
             clearable
             class="form-control"
-            placeholder="例如 -1001234567890"
+            :placeholder="t.chatPlaceholder"
             @blur="persistNow"
             @change="persistNow"
           />
         </div>
 
         <div class="form-row">
-          <label class="ctl-label form-label" for="cfg-chunk-size">分片大小 (MB)</label>
+          <label class="ctl-label form-label" for="cfg-chunk-size">{{ t.chunkSize }}</label>
           <el-input-number
             id="cfg-chunk-size"
             v-model="chunkSizeMB"
@@ -150,14 +153,14 @@ function openGuidePage() {
         </div>
 
         <div class="form-row">
-          <label class="ctl-label form-label" for="cfg-default-folder">默认入库目录</label>
+          <label class="ctl-label form-label" for="cfg-default-folder">{{ t.defaultFolder }}</label>
           <el-select
             id="cfg-default-folder"
             v-model="defaultFolderId"
             class="form-control"
             @change="persistNow"
           >
-            <el-option :value="0" label="全部文件（根目录）" />
+            <el-option :value="0" :label="t.root" />
             <el-option
               v-for="folder in folders"
               :key="folder.id"
@@ -174,9 +177,9 @@ function openGuidePage() {
             :disabled="testing"
             @click="handleTestConnection"
           >
-            {{ testing ? '测试中...' : '测试连接并保存' }}
+            {{ testing ? t.testing : t.test }}
           </button>
-          <button type="button" class="ctl-btn" @click="persistNow">立即保存</button>
+          <button type="button" class="ctl-btn" @click="persistNow">{{ t.saveNow }}</button>
         </div>
 
         <div
@@ -248,6 +251,8 @@ function openGuidePage() {
 }
 
 .form-label {
+  height: auto;
+  white-space: normal;
   width: 100px;
   margin-right: 10px;
 }

@@ -1,3 +1,4 @@
+import { contentText as t } from '../shared/i18n/content';
 import { getFileExtension } from '../shared/types';
 
 const documentExtensions = new Set([
@@ -30,7 +31,7 @@ const buttonMarkup = (icon: string) => `<style>
   .tip{visibility:hidden;pointer-events:none;z-index:1;position:absolute;top:calc(100% + 5px);inset-inline-end:0;width:max-content;max-width:calc(100vw - 20px);padding:5px 10px;border-radius:6px;background:#0f172a;color:#fff;font:13px/1.45 system-ui}
   button:is(:hover,:focus-visible) .tip{visibility:visible}
   @media(pointer:coarse){button{width:44px;height:44px}}
-</style><button type="button" aria-label="保存到 TG 云盘">${icon}<span class="tip" aria-hidden="true">保存到 TG 云盘</span></button>`;
+</style><button type="button" aria-label="${t.saveToDrive}">${icon}<span class="tip" aria-hidden="true">${t.saveToDrive}</span></button>`;
 
 export function mountDocumentLinks(
   mediaHost: HTMLElement,
@@ -55,6 +56,7 @@ export function mountDocumentLinks(
     }
     const badge = document.createElement('span');
     badge.setAttribute(marker, '');
+    badge.lang = mediaHost.lang;
     const shadow = badge.attachShadow({ mode: 'open' });
     shadow.innerHTML = markup;
     const button = shadow.querySelector('button')!;
@@ -66,7 +68,7 @@ export function mountDocumentLinks(
       if (!url || button.getAttribute('aria-disabled') === 'true') return;
       void save(url, busy => {
         button.setAttribute('aria-disabled', String(busy));
-        button.querySelector('.tip')!.textContent = busy ? '正在上传…' : '保存到 TG 云盘';
+        button.querySelector('.tip')!.textContent = busy ? t.uploading : t.saveToDrive;
       });
     });
     controls.set(link, badge);
