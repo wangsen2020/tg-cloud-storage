@@ -15,15 +15,15 @@
 
 | Tampilan Grid · Mode Terang | Tampilan Grid · Mode Gelap |
 | --- | --- |
-| ![TGCloud Grid Terang](./docs/screenshots/tgcloud-grid-light.png) | ![TGCloud Grid Gelap](./docs/screenshots/tgcloud-grid-dark.png) |
+| ![TGCloud Grid Terang](./docs/screenshots/id/tgcloud-grid-light.png) | ![TGCloud Grid Gelap](./docs/screenshots/id/tgcloud-grid-dark.png) |
 
 | Tampilan Daftar · Folder Virtual | Pengaturan Sistem · Penyimpanan Multi-Cloud |
 | --- | --- |
-| ![TGCloud Daftar](./docs/screenshots/tgcloud-list-light.png) | ![TGCloud Pengaturan](./docs/screenshots/tgcloud-settings-storage.png) |
+| ![TGCloud Daftar](./docs/screenshots/id/tgcloud-list-light.png) | ![TGCloud Pengaturan](./docs/screenshots/id/tgcloud-settings-storage.png) |
 
-| Pengaturan Sistem · Paginasi & Tampilan Default (Element Plus) |
+| Pengaturan Sistem · Paginasi & Tampilan Default |
 | --- |
-| ![TGCloud Paginasi](./docs/screenshots/tgcloud-settings-pagination.png) |
+| ![TGCloud Paginasi](./docs/screenshots/id/tgcloud-settings-pagination.png) |
 
 ---
 

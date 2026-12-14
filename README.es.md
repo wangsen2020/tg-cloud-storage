@@ -13,17 +13,19 @@
 
 ## Capturas de Pantalla
 
+Con Chrome en español, TGCloud muestra la interfaz en inglés, tal como se ve en estas capturas.
+
 | Vista Cuadrícula · Modo Claro | Vista Cuadrícula · Modo Oscuro |
 | --- | --- |
-| ![TGCloud Cuadrícula Clara](./docs/screenshots/tgcloud-grid-light.png) | ![TGCloud Cuadrícula Oscura](./docs/screenshots/tgcloud-grid-dark.png) |
+| ![TGCloud Cuadrícula Clara](./docs/screenshots/en/tgcloud-grid-light.png) | ![TGCloud Cuadrícula Oscura](./docs/screenshots/en/tgcloud-grid-dark.png) |
 
 | Vista Lista · Carpetas Virtuales y Acciones | Ajustes del Sistema · Almacenamiento Multinube |
 | --- | --- |
-| ![TGCloud Vista Lista](./docs/screenshots/tgcloud-list-light.png) | ![TGCloud Ajustes de Almacenamiento](./docs/screenshots/tgcloud-settings-storage.png) |
+| ![TGCloud Vista Lista](./docs/screenshots/en/tgcloud-list-light.png) | ![TGCloud Ajustes de Almacenamiento](./docs/screenshots/en/tgcloud-settings-storage.png) |
 
-| Ajustes del Sistema · Paginación y Vista Predeterminada (Element Plus) |
+| Ajustes del Sistema · Paginación y Vista Predeterminada |
 | --- |
-| ![TGCloud Paginación](./docs/screenshots/tgcloud-settings-pagination.png) |
+| ![TGCloud Paginación](./docs/screenshots/en/tgcloud-settings-pagination.png) |
 
 ---
 

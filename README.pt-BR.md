@@ -15,15 +15,15 @@
 
 | Visualização em Grade · Modo Claro | Visualização em Grade · Modo Escuro |
 | --- | --- |
-| ![TGCloud Grade Clara](./docs/screenshots/tgcloud-grid-light.png) | ![TGCloud Grade Escura](./docs/screenshots/tgcloud-grid-dark.png) |
+| ![TGCloud Grade Clara](./docs/screenshots/pt-BR/tgcloud-grid-light.png) | ![TGCloud Grade Escura](./docs/screenshots/pt-BR/tgcloud-grid-dark.png) |
 
 | Visualização em Lista · Pastas Virtuais | Configurações · Armazenamento Multinuvem |
 | --- | --- |
-| ![TGCloud Lista](./docs/screenshots/tgcloud-list-light.png) | ![TGCloud Configurações](./docs/screenshots/tgcloud-settings-storage.png) |
+| ![TGCloud Lista](./docs/screenshots/pt-BR/tgcloud-list-light.png) | ![TGCloud Configurações](./docs/screenshots/pt-BR/tgcloud-settings-storage.png) |
 
-| Configurações · Paginação e Visualização Padrão (Element Plus) |
+| Configurações · Paginação e Visualização Padrão |
 | --- |
-| ![TGCloud Paginação](./docs/screenshots/tgcloud-settings-pagination.png) |
+| ![TGCloud Paginação](./docs/screenshots/pt-BR/tgcloud-settings-pagination.png) |
 
 ---
 

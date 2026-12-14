@@ -13,17 +13,19 @@
 
 ## لقطات شاشة من الواجهة
 
+عند استخدام Chrome باللغة العربية، تظهر واجهة TGCloud بالإنجليزية كما في هذه اللقطات.
+
 | عرض الشبكة · الوضع الفاتح | عرض الشبكة · الوضع الداكن |
 | --- | --- |
-| ![TGCloud الشبكة الفاتحة](./docs/screenshots/tgcloud-grid-light.png) | ![TGCloud الشبكة الداكنة](./docs/screenshots/tgcloud-grid-dark.png) |
+| ![TGCloud الشبكة الفاتحة](./docs/screenshots/en/tgcloud-grid-light.png) | ![TGCloud الشبكة الداكنة](./docs/screenshots/en/tgcloud-grid-dark.png) |
 
 | عرض القائمة · المجلدات الافتراضية | إعدادات النظام · التخزين متعدد السحب |
 | --- | --- |
-| ![TGCloud القائمة](./docs/screenshots/tgcloud-list-light.png) | ![TGCloud إعدادات التخزين](./docs/screenshots/tgcloud-settings-storage.png) |
+| ![TGCloud القائمة](./docs/screenshots/en/tgcloud-list-light.png) | ![TGCloud إعدادات التخزين](./docs/screenshots/en/tgcloud-settings-storage.png) |
 
-| إعدادات النظام · التصفح والصفحات (Element Plus) |
+| إعدادات النظام · التصفح والصفحات |
 | --- |
-| ![TGCloud التصفح](./docs/screenshots/tgcloud-settings-pagination.png) |
+| ![TGCloud التصفح](./docs/screenshots/en/tgcloud-settings-pagination.png) |
 
 ---
 

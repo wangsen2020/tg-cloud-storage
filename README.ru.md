@@ -15,15 +15,15 @@
 
 | Сетка · Светлая тема | Сетка · Тёмная тема |
 | --- | --- |
-| ![TGCloud Сетка светлая](./docs/screenshots/tgcloud-grid-light.png) | ![TGCloud Сетка тёмная](./docs/screenshots/tgcloud-grid-dark.png) |
+| ![TGCloud Сетка светлая](./docs/screenshots/ru/tgcloud-grid-light.png) | ![TGCloud Сетка тёмная](./docs/screenshots/ru/tgcloud-grid-dark.png) |
 
 | Список · Папки и массовые действия | Настройки · Подключение хранилищ |
 | --- | --- |
-| ![TGCloud Список](./docs/screenshots/tgcloud-list-light.png) | ![TGCloud Настройки хранилища](./docs/screenshots/tgcloud-settings-storage.png) |
+| ![TGCloud Список](./docs/screenshots/ru/tgcloud-list-light.png) | ![TGCloud Настройки хранилища](./docs/screenshots/ru/tgcloud-settings-storage.png) |
 
-| Настройки · Пагинация и вид по умолчанию (Element Plus) |
+| Настройки · Пагинация и вид по умолчанию |
 | --- |
-| ![TGCloud Настройки пагинации](./docs/screenshots/tgcloud-settings-pagination.png) |
+| ![TGCloud Настройки пагинации](./docs/screenshots/ru/tgcloud-settings-pagination.png) |
 
 ---
 

@@ -13,17 +13,19 @@
 
 ## स्क्रीनशॉट झलक
 
+Chrome की भाषा हिन्दी होने पर TGCloud का इंटरफ़ेस अंग्रेज़ी में दिखता है, जैसा कि इन स्क्रीनशॉट में दिखाया गया है।
+
 | ग्रिड व्यू · लाइट मोड | ग्रिड व्यू · डार्क मोड |
 | --- | --- |
-| ![TGCloud ग्रिड लाइट](./docs/screenshots/tgcloud-grid-light.png) | ![TGCloud ग्रिड डार्क](./docs/screenshots/tgcloud-grid-dark.png) |
+| ![TGCloud ग्रिड लाइट](./docs/screenshots/en/tgcloud-grid-light.png) | ![TGCloud ग्रिड डार्क](./docs/screenshots/en/tgcloud-grid-dark.png) |
 
 | लिस्ट व्यू · फ़ोल्डर और कार्य | सिस्टम सेटिंग्स · मल्टी-क्लाउड स्टोरेज |
 | --- | --- |
-| ![TGCloud लिस्ट व्यू](./docs/screenshots/tgcloud-list-light.png) | ![TGCloud स्टोरेज सेटिंग्स](./docs/screenshots/tgcloud-settings-storage.png) |
+| ![TGCloud लिस्ट व्यू](./docs/screenshots/en/tgcloud-list-light.png) | ![TGCloud स्टोरेज सेटिंग्स](./docs/screenshots/en/tgcloud-settings-storage.png) |
 
-| सिस्टम सेटिंग्स · पेजिनेशन और डिफ़ॉल्ट व्यू (Element Plus) |
+| सिस्टम सेटिंग्स · पेजिनेशन और डिफ़ॉल्ट व्यू |
 | --- |
-| ![TGCloud पेजिनेशन](./docs/screenshots/tgcloud-settings-pagination.png) |
+| ![TGCloud पेजिनेशन](./docs/screenshots/en/tgcloud-settings-pagination.png) |
 
 ---
 

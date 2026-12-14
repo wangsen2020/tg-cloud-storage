@@ -15,15 +15,15 @@
 
 | Grid View · Light Mode | Grid View · Dark Mode |
 | --- | --- |
-| ![TGCloud Grid View Light](./docs/screenshots/tgcloud-grid-light.png) | ![TGCloud Grid View Dark](./docs/screenshots/tgcloud-grid-dark.png) |
+| ![TGCloud Grid View Light](./docs/screenshots/en/tgcloud-grid-light.png) | ![TGCloud Grid View Dark](./docs/screenshots/en/tgcloud-grid-dark.png) |
 
 | List View · Virtual Folders & Operations | System Settings · Multi-Cloud Storage Architecture |
 | --- | --- |
-| ![TGCloud List View](./docs/screenshots/tgcloud-list-light.png) | ![TGCloud System Settings Storage](./docs/screenshots/tgcloud-settings-storage.png) |
+| ![TGCloud List View](./docs/screenshots/en/tgcloud-list-light.png) | ![TGCloud System Settings Storage](./docs/screenshots/en/tgcloud-settings-storage.png) |
 
-| System Settings · Pagination & Default View (Element Plus) |
+| System Settings · Pagination & Default View |
 | --- |
-| ![TGCloud System Settings Pagination](./docs/screenshots/tgcloud-settings-pagination.png) |
+| ![TGCloud System Settings Pagination](./docs/screenshots/en/tgcloud-settings-pagination.png) |
 
 ---
 
