@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { editorText as t } from '../../shared/i18n/editor';
 import { nextTick, onBeforeUnmount, ref } from 'vue';
 
 const props = withDefaults(
@@ -7,7 +8,7 @@ const props = withDefaults(
     title: string;
     label?: string;
   }>(),
-  { label: '查看截图' }
+  { label: t.viewScreenshot }
 );
 
 const triggerRef = ref<HTMLElement | null>(null);
@@ -91,7 +92,7 @@ onBeforeUnmount(() => {
       ref="triggerRef"
       type="button"
       class="shot-tip-btn"
-      :aria-label="`查看截图：${props.title}`"
+      :aria-label="t.viewNamedScreenshot(props.title)"
       @mouseenter="openPreview"
       @mouseleave="scheduleClose"
       @focus="openPreview"
@@ -117,7 +118,7 @@ onBeforeUnmount(() => {
             class="shot-close-btn"
             @click="closeNow"
           >
-            关闭
+            {{ t.close }}
           </button>
         </div>
         <img :src="props.src" :alt="props.title" class="shot-pop-img" />

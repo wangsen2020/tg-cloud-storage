@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { uiMessages } from '../../shared/i18n/messages/ui';
+import { settingsText as t } from '../../shared/i18n/settings';
 import { computed, reactive, ref, watch } from 'vue';
 import { ElInput, ElInputNumber, ElOption, ElSelect, ElSwitch } from 'element-plus';
 import type { StorageProviderId, SummaryStats, TgConfig } from '../../shared/types';
@@ -38,14 +40,14 @@ const emit = defineEmits<{
 }>();
 
 const NAV_ITEMS: Array<{ id: SystemSettingsTab; label: string; icon: string }> = [
-  { id: 'local-data', label: '本地数据', icon: 'M4 6c0 1.66 3.58 3 8 3s8-1.34 8-3-3.58-3-8-3-8 1.34-8 3Zm0 6c0 1.66 3.58 3 8 3s8-1.34 8-3M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6' },
-  { id: 'backup', label: '备份设置', icon: 'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Zm-7-9v6m-3-3h6' },
-  { id: 'storage', label: '存储配置', icon: 'M12 2a4 4 0 0 1 4 4v1h1a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3h1V6a4 4 0 0 1 4-4Zm-2 10h.01M14 12h.01' },
-  { id: 'pagination', label: '列表分页', icon: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01' },
-  { id: 'exec-logs', label: '执行日志', icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm-1 1v5h5M8 13h8M8 17h5' },
-  { id: 'error-logs', label: '异常日志', icon: 'M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0ZM12 9v4m0 4h.01' },
-  { id: 'versions', label: '版本历史', icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z' },
-  { id: 'upgrades', label: '升级日志', icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm-2 15v-6m-3 3 3-3 3 3' }
+  { id: 'local-data', label: t.local, icon: 'M4 6c0 1.66 3.58 3 8 3s8-1.34 8-3-3.58-3-8-3-8 1.34-8 3Zm0 6c0 1.66 3.58 3 8 3s8-1.34 8-3M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6' },
+  { id: 'backup', label: t.backup, icon: 'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Zm-7-9v6m-3-3h6' },
+  { id: 'storage', label: t.storage, icon: 'M12 2a4 4 0 0 1 4 4v1h1a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3h1V6a4 4 0 0 1 4-4Zm-2 10h.01M14 12h.01' },
+  { id: 'pagination', label: t.pagination, icon: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01' },
+  { id: 'exec-logs', label: t.activity, icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm-1 1v5h5M8 13h8M8 17h5' },
+  { id: 'error-logs', label: t.errors, icon: 'M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0ZM12 9v4m0 4h.01' },
+  { id: 'versions', label: t.history, icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z' },
+  { id: 'upgrades', label: t.upgrades, icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm-2 15v-6m-3 3 3-3 3 3' }
 ];
 
 interface EngineOption {
@@ -58,48 +60,50 @@ interface EngineOption {
 const ENGINES: EngineOption[] = [
   {
     id: 'telegram',
-    name: 'Telegram 私有频道',
-    desc: '通过 Bot API 将文件分片存储至私有频道，支持无限容量与原生缩略图。',
+    name: t.telegram,
+    desc: t.telegramDesc,
     available: true
   },
   {
     id: 'google-drive',
     name: 'Google Drive',
-    desc: 'OAuth2 授权挂载个人或团队云端硬盘，支持多盘空间聚合（规划中）。',
+    desc: t.googleDesc,
     available: false
   },
   {
     id: 'onedrive',
     name: 'Microsoft OneDrive',
-    desc: '通过 Microsoft Graph API 挂载 OneDrive 空间（规划中）。',
+    desc: t.oneDriveDesc,
     available: false
   },
   {
     id: 'cloudflare-r2',
     name: 'Cloudflare R2',
-    desc: 'S3 兼容对象存储，免流量费高速直连与 Workers 公开分享（规划中）。',
+    desc: t.r2Desc,
     available: false
   },
   {
     id: 'webdav',
-    name: 'WebDAV / Workers 分享',
-    desc: '挂载私有 WebDAV 网盘或自建 Cloudflare Workers 分享中继（规划中）。',
+    name: t.webdav,
+    desc: t.webdavDesc,
     available: false
   }
 ];
 
 const VERSION_HISTORY = [
-  { ver: 'v0.9.0', date: '2026-12-11', items: ['新增右上角暗黑模式切换与持久化', '批量操作图标统一紧随面包屑显示并移除图标蓝色实底', '系统设置弹窗结构全面对齐 XFollower'] },
-  { ver: 'v0.8.2', date: '2026-12-11', items: ['文件/文件夹点击重命名改为原位内联输入，失焦/回车自动保存', '预览弹窗与全局抽屉弹窗操作按钮统一为图标+tips', '移除网格视图重复选中计数'] },
-  { ver: 'v0.8.1', date: '2026-12-11', items: ['状态提示改用顶部居中悬浮自销毁消息条，消除页面高度抖动', '顶部栏新增后退/前进/刷新与搜索框', '网格视图新增左侧全选复选框'] },
-  { ver: 'v0.8.0', date: '2026-12-11', items: ['新增多云存储绑定架构与列表右键移动菜单', '新增文件夹拖拽移动与目标文件夹树弹窗'] },
-  { ver: 'v0.7.0', date: '2026-12-10', items: ['支持 Excel / Word / Markdown / TXT 在线预览与回传保存', '支持图片大图缓存与左右快捷键切换、缩放拖拽'] }
+  { ver: 'v0.11.0', date: '2026-12-14', items: [uiMessages.page.languages] },
+  { ver: 'v0.10.0', date: '2026-12-14', items: [t.englishUi] },
+  { ver: 'v0.9.0', date: '2026-12-11', items: [t.darkMode, t.batchActions, t.settingsLayout] },
+  { ver: 'v0.8.2', date: '2026-12-11', items: [t.inlineRename, t.tooltips, t.selection] },
+  { ver: 'v0.8.1', date: '2026-12-11', items: [t.notifications, t.navigation, t.selectAll] },
+  { ver: 'v0.8.0', date: '2026-12-11', items: [t.providers, t.move] },
+  { ver: 'v0.7.0', date: '2026-12-10', items: [t.documents, t.images] }
 ];
 
 const UPGRADE_LOGS = [
-  { schema: 'Dexie v3', detail: '新增 mediaCache（图片/文档本地预览缓存表，支持 LRU 清理）与 accounts（多云存储账号绑定表）。' },
-  { schema: 'Dexie v2', detail: '新增 folders 虚拟目录树表与 [status+folderId+createdAt] 复合索引，支持无限层级目录与零全表扫描分页。' },
-  { schema: 'Dexie v1', detail: '初始化 files 索引表、jobs 分片断点续传表与 meta 预聚合统计表。' }
+  { schema: 'Dexie v3', detail: t.schema3 },
+  { schema: 'Dexie v2', detail: t.schema2 },
+  { schema: 'Dexie v1', detail: t.schema1 }
 ];
 
 const activeTab = ref<SystemSettingsTab>('storage');
@@ -155,21 +159,21 @@ const activeEngine = computed(() => ENGINES.find((e) => e.id === selectedEngine.
 const headerHint = computed(() => {
   switch (activeTab.value) {
     case 'storage':
-      return '按需启用云存储引擎；每个引擎独立保存连接配置。';
+      return t.storageHelp;
     case 'local-data':
-      return '管理本地 IndexedDB 索引库与预览缓存空间。';
+      return t.localHelp;
     case 'backup':
-      return '导出或恢复本地目录与文件索引快照（JSON）。';
+      return t.backupHelp;
     case 'pagination':
-      return '配置列表每页展示条数与默认视图模式，修改立即生效。';
+      return t.paginationHelp;
     case 'exec-logs':
-      return `记录关键云盘操作流水；最多保留 ${MAX_LOG_ENTRIES} 条，超出按最早记录自动清理。`;
+      return t.activityHelp(MAX_LOG_ENTRIES);
     case 'error-logs':
-      return `记录接口与上传异常明细；最多保留 ${MAX_LOG_ENTRIES} 条，超出按最早记录自动清理。`;
+      return t.errorsHelp(MAX_LOG_ENTRIES);
     case 'versions':
-      return `当前扩展版本 v${APP_VERSION}，查看历史版本功能演进。`;
+      return t.historyHelp(APP_VERSION);
     case 'upgrades':
-      return '本地存储结构（Dexie / IndexedDB）版本迁移记录。';
+      return t.upgradeHelp;
   }
 });
 
@@ -184,7 +188,7 @@ function openGuidePage() {
 async function handleTestTg() {
   testResult.value = null;
   if (!tgForm.botToken.trim() || !tgForm.chatId.trim()) {
-    testResult.value = { ok: false, text: '请先填写 Bot Token 与 Chat ID' };
+    testResult.value = { ok: false, text: t.missingFields };
     return;
   }
   testing.value = true;
@@ -195,12 +199,12 @@ async function handleTestTg() {
       chatId: tgForm.chatId.trim()
     });
     const res = await adapter.testConnection();
-    testResult.value = { ok: true, text: `连接成功：@${res.botUsername} → ${res.chatTitle}` };
+    testResult.value = { ok: true, text: t.connected(res.botUsername, res.chatTitle) };
     if (!tgForm.accountName.trim() && res.chatTitle) {
       tgForm.accountName = res.chatTitle;
     }
   } catch (err) {
-    testResult.value = { ok: false, text: err instanceof Error ? err.message : '连接失败' };
+    testResult.value = { ok: false, text: err instanceof Error ? err.message : t.connectionFailed };
   } finally {
     testing.value = false;
   }
@@ -223,16 +227,16 @@ async function handleSaveTg() {
     await saveCloudAccount({
       id: 'telegram:default',
       provider: 'telegram',
-      displayName: cleanName || (cleanChatId ? `TG (${cleanChatId})` : 'Telegram 私有频道'),
+      displayName: cleanName || (cleanChatId ? `TG (${cleanChatId})` : t.telegram),
       enabled: Boolean(cleanToken && cleanChatId),
       status: cleanToken && cleanChatId ? 'connected' : 'unconfigured',
       credentials: { chatId: cleanChatId },
-      quotaText: '∞ 无限',
+      quotaText: t.unlimited,
       createdAt: now,
       updatedAt: now
     });
     emit('updated', nextCfg);
-    testResult.value = { ok: true, text: '存储配置已保存' };
+    testResult.value = { ok: true, text: t.saved };
   } finally {
     saving.value = false;
   }
@@ -242,7 +246,7 @@ async function handleClearPreviewCache() {
   clearingCache.value = true;
   try {
     await db.mediaCache.clear();
-    emit('notify', { ok: true, text: '已清空本地预览缓存' });
+    emit('notify', { ok: true, text: t.cacheCleared });
   } finally {
     clearingCache.value = false;
   }
@@ -258,7 +262,7 @@ function handlePaginationChange() {
 async function handleClearLogs(kind: 'exec' | 'error') {
   await clearLogs(kind);
   await loadLogsForTab(kind === 'exec' ? 'exec-logs' : 'error-logs');
-  emit('notify', { ok: true, text: kind === 'exec' ? '已清空执行日志' : '已清空异常日志' });
+  emit('notify', { ok: true, text: kind === 'exec' ? t.activityCleared : t.errorsCleared });
 }
 </script>
 
@@ -267,8 +271,8 @@ async function handleClearLogs(kind: 'exec' | 'error') {
     <div class="modal-card sys-modal">
       <!-- Left System Navigation -->
       <aside class="sys-sidebar">
-        <div class="sys-sidebar-title">系统设置</div>
-        <nav class="sys-nav" aria-label="系统设置导航">
+        <div class="sys-sidebar-title">{{ t.title }}</div>
+        <nav class="sys-nav" :aria-label="t.navigationLabel">
           <button
             v-for="item in NAV_ITEMS"
             :key="item.id"
@@ -288,6 +292,9 @@ async function handleClearLogs(kind: 'exec' | 'error') {
       <!-- Right Content Area -->
       <div class="sys-main">
         <div class="sys-header">
+          <el-select v-model="activeTab" class="compact-nav" :aria-label="t.navigationLabel">
+            <el-option v-for="item in NAV_ITEMS" :key="item.id" :label="item.label" :value="item.id" />
+          </el-select>
           <div class="sys-hint">
             <span>{{ headerHint }}</span>
             <button
@@ -296,16 +303,19 @@ async function handleClearLogs(kind: 'exec' | 'error') {
               class="sys-link-btn"
               @click="openGuidePage"
             >
-              【接入教程】
+              {{ t.guide }}
             </button>
           </div>
-          <ToolbarIconButton icon="close" label="关闭" @click="emit('close')" />
+          <ToolbarIconButton icon="close" :label="t.close" @click="emit('close')" />
         </div>
 
         <div class="sys-body">
           <!-- Tab 1: 存储配置 (aligned with XFollower AI 引擎) -->
           <div v-if="activeTab === 'storage'" class="engine-layout">
-            <div class="engine-list" role="tablist" aria-label="存储引擎列表">
+            <el-select v-model="selectedEngine" class="compact-provider" :aria-label="t.providersLabel">
+              <el-option v-for="engine in ENGINES" :key="engine.id" :label="engine.name" :value="engine.id" />
+            </el-select>
+            <div class="engine-list" role="tablist" :aria-label="t.providersLabel">
               <button
                 v-for="engine in ENGINES"
                 :key="engine.id"
@@ -331,8 +341,9 @@ async function handleClearLogs(kind: 'exec' | 'error') {
                   <div class="detail-desc">{{ activeEngine.desc }}</div>
                 </div>
                 <div class="detail-use-row">
-                  <span class="detail-use-label">使用</span>
+                  <span class="detail-use-label">{{ t.enable }}</span>
                   <el-switch
+                    :aria-label="activeEngine.name"
                     :model-value="activeEngine.id === 'telegram' ? tgConnected : false"
                     disabled
                     size="small"
@@ -342,21 +353,21 @@ async function handleClearLogs(kind: 'exec' | 'error') {
 
               <template v-if="activeEngine.id === 'telegram'">
                 <div class="detail-info-box">
-                  Telegram Bot 私有频道作为无限容量主存储，支持图文缩略图与分片断点续传。
+                  {{ t.telegramHelp }}
                 </div>
 
                 <div class="form-row">
-                  <label class="ctl-label form-label" for="sys-tg-account">账号显示名称</label>
+                  <label class="ctl-label form-label" for="sys-tg-account">{{ t.accountName }}</label>
                   <el-input
                     id="sys-tg-account"
                     v-model="tgForm.accountName"
                     clearable
-                    placeholder="例如：我的主号 / TG 私人盘"
+                    :placeholder="t.accountPlaceholder"
                   />
                 </div>
 
                 <div class="form-row">
-                  <label class="ctl-label form-label" for="sys-tg-token">Bot Token</label>
+                  <label class="ctl-label form-label" for="sys-tg-token">{{ uiMessages.page.token }}</label>
                   <el-input
                     id="sys-tg-token"
                     v-model="tgForm.botToken"
@@ -368,7 +379,7 @@ async function handleClearLogs(kind: 'exec' | 'error') {
                 </div>
 
                 <div class="form-row">
-                  <label class="ctl-label form-label" for="sys-tg-chat">私有频道 Chat ID</label>
+                  <label class="ctl-label form-label" for="sys-tg-chat">{{ t.chatId }}</label>
                   <el-input
                     id="sys-tg-chat"
                     v-model="tgForm.chatId"
@@ -378,7 +389,7 @@ async function handleClearLogs(kind: 'exec' | 'error') {
                 </div>
 
                 <div class="form-row">
-                  <label class="ctl-label form-label" for="sys-tg-chunk">分片大小 (MB)</label>
+                  <label class="ctl-label form-label" for="sys-tg-chunk">{{ t.chunkSize }}</label>
                   <el-input-number
                     id="sys-tg-chunk"
                     v-model="tgForm.chunkSizeMB"
@@ -395,17 +406,17 @@ async function handleClearLogs(kind: 'exec' | 'error') {
 
                 <div class="h-row detail-actions">
                   <button type="button" class="ctl-btn" :disabled="testing" @click="handleTestTg">
-                    {{ testing ? '测试中...' : '测试连通性' }}
+                    {{ testing ? t.testing : t.test }}
                   </button>
                   <button type="button" class="ctl-btn ctl-btn-primary" :disabled="saving" @click="handleSaveTg">
-                    {{ saving ? '保存中...' : '保存绑定配置' }}
+                    {{ saving ? t.saving : t.save }}
                   </button>
                 </div>
               </template>
 
               <template v-else>
                 <div class="detail-info-box">
-                  {{ activeEngine.name }} 驱动接口已在数据库账号表预留（provider: {{ activeEngine.id }}），将在后续版本开放 OAuth/API 绑定与空间池聚合。
+                  {{ t.planned(activeEngine.name, activeEngine.id) }}
                 </div>
               </template>
             </div>
@@ -415,24 +426,24 @@ async function handleClearLogs(kind: 'exec' | 'error') {
           <div v-else-if="activeTab === 'local-data'" class="tab-panel">
             <div class="stat-grid">
               <div class="stat-card">
-                <div class="stat-label">已索引文件</div>
-                <div class="stat-val">{{ stats.all }} 项</div>
+                <div class="stat-label">{{ t.indexed }}</div>
+                <div class="stat-val">{{ t.itemCount(stats.all) }}</div>
               </div>
               <div class="stat-card">
-                <div class="stat-label">回收站文件</div>
-                <div class="stat-val">{{ stats.trash }} 项</div>
+                <div class="stat-label">{{ t.trashed }}</div>
+                <div class="stat-val">{{ t.itemCount(stats.trash) }}</div>
               </div>
               <div class="stat-card">
-                <div class="stat-label">已索引总容量</div>
+                <div class="stat-label">{{ t.totalSize }}</div>
                 <div class="stat-val">{{ formatBytes(stats.totalBytes) }}</div>
               </div>
             </div>
             <div class="detail-info-box">
-              文件二进制内容保存在 Telegram 私有频道，本地 IndexedDB 仅保存目录索引与大图/文档预览缓存。
+              {{ t.localInfo }}
             </div>
             <div class="h-row">
               <button type="button" class="ctl-btn" :disabled="clearingCache" @click="handleClearPreviewCache">
-                {{ clearingCache ? '清理中...' : '清空本地预览缓存' }}
+                {{ clearingCache ? t.clearing : t.clearCache }}
               </button>
             </div>
           </div>
@@ -440,14 +451,14 @@ async function handleClearLogs(kind: 'exec' | 'error') {
           <!-- Tab 3: 备份设置 -->
           <div v-else-if="activeTab === 'backup'" class="tab-panel">
             <div class="detail-info-box">
-              建议定期导出索引快照 JSON；更换浏览器或重装扩展时，只需导入快照即可秒级恢复全部文件与目录结构。
+              {{ t.backupInfo }}
             </div>
             <div class="h-row">
               <button type="button" class="ctl-btn ctl-btn-primary" @click="emit('export-snapshot')">
-                导出索引快照 (.json)
+                {{ t.exportIndex }}
               </button>
               <button type="button" class="ctl-btn" @click="emit('import-snapshot')">
-                导入索引快照
+                {{ t.importIndex }}
               </button>
             </div>
           </div>
@@ -455,29 +466,29 @@ async function handleClearLogs(kind: 'exec' | 'error') {
           <!-- Tab 4: 列表分页 -->
           <div v-else-if="activeTab === 'pagination'" class="tab-panel">
             <div class="form-row">
-              <label class="ctl-label form-label" for="sys-page-size">每页显示条数</label>
+              <label class="ctl-label form-label" for="sys-page-size">{{ t.pageSize }}</label>
               <el-select
                 id="sys-page-size"
                 v-model="localPageSize"
                 style="width: 100%"
                 @change="handlePaginationChange"
               >
-                <el-option :value="10" label="10 条 / 页" />
-                <el-option :value="20" label="20 条 / 页" />
-                <el-option :value="50" label="50 条 / 页" />
-                <el-option :value="100" label="100 条 / 页" />
+                <el-option :value="10" :label="t.ten" />
+                <el-option :value="20" :label="t.twenty" />
+                <el-option :value="50" :label="t.fifty" />
+                <el-option :value="100" :label="t.hundred" />
               </el-select>
             </div>
             <div class="form-row">
-              <label class="ctl-label form-label" for="sys-view-mode">默认展示视图</label>
+              <label class="ctl-label form-label" for="sys-view-mode">{{ t.defaultView }}</label>
               <el-select
                 id="sys-view-mode"
                 v-model="localViewMode"
                 style="width: 100%"
                 @change="handlePaginationChange"
               >
-                <el-option value="grid" label="网格视图" />
-                <el-option value="list" label="列表视图" />
+                <el-option value="grid" :label="t.grid" />
+                <el-option value="list" :label="t.list" />
               </el-select>
             </div>
           </div>
@@ -486,16 +497,16 @@ async function handleClearLogs(kind: 'exec' | 'error') {
           <div v-else-if="activeTab === 'exec-logs' || activeTab === 'error-logs'" class="tab-panel logs-panel">
             <div class="logs-toolbar">
               <span class="ctl-label">
-                共 {{ activeTab === 'exec-logs' ? execLogs.length : errorLogs.length }} / {{ MAX_LOG_ENTRIES }} 条
+                {{ t.logCount(activeTab === 'exec-logs' ? execLogs.length : errorLogs.length, MAX_LOG_ENTRIES) }}
               </span>
               <div class="h-row">
-                <button type="button" class="ctl-btn" @click="loadLogsForTab(activeTab)">刷新</button>
+                <button type="button" class="ctl-btn" @click="loadLogsForTab(activeTab)">{{ t.refresh }}</button>
                 <button
                   type="button"
                   class="ctl-btn ctl-btn-danger"
                   @click="handleClearLogs(activeTab === 'exec-logs' ? 'exec' : 'error')"
                 >
-                  清空日志
+                  {{ t.clearLog }}
                 </button>
               </div>
             </div>
@@ -504,7 +515,7 @@ async function handleClearLogs(kind: 'exec' | 'error') {
                 v-if="(activeTab === 'exec-logs' ? execLogs : errorLogs).length === 0"
                 class="logs-empty"
               >
-                暂无{{ activeTab === 'exec-logs' ? '执行' : '异常' }}日志记录
+                {{ activeTab === 'exec-logs' ? t.noActivity : t.noErrors }}
               </div>
               <div
                 v-for="entry in (activeTab === 'exec-logs' ? execLogs : errorLogs)"
@@ -580,7 +591,7 @@ async function handleClearLogs(kind: 'exec' | 'error') {
 }
 
 .sys-nav-item {
-  height: 34px;
+  min-height: 34px;
   padding: 0 10px;
   margin-bottom: 4px;
   border: 0;
@@ -694,9 +705,8 @@ async function handleClearLogs(kind: 'exec' | 'error') {
 }
 
 .engine-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: left;
+  line-height: 1.3;
 }
 
 .engine-dot {
@@ -827,6 +837,7 @@ async function handleClearLogs(kind: 'exec' | 'error') {
 }
 
 .detail-actions {
+  flex-wrap: wrap;
   justify-content: flex-end;
   margin-top: 8px;
 }
@@ -955,5 +966,29 @@ async function handleClearLogs(kind: 'exec' | 'error') {
 .timeline-desc {
   color: var(--tg-text);
   line-height: 1.5;
+}
+.compact-nav, .compact-provider { display: none; }
+
+@media (max-width: 780px) {
+  .engine-list { display: none; }
+  .compact-provider { display: block; margin-bottom: 10px; }
+  .engine-layout { display: block; height: auto; }
+  .engine-detail { padding-left: 0; }
+  .tab-panel > .h-row, .detail-actions, .logs-toolbar { flex-wrap: wrap; }
+  .tab-panel > .h-row > button, .detail-actions > button { margin-bottom: 10px; }
+  .stat-grid { flex-wrap: wrap; }
+  .stat-card { margin-bottom: 10px; }
+}
+@media (max-width: 600px) {
+  .sys-sidebar { display: none; }
+  .sys-main { min-height: 0; }
+  .sys-modal { height: 90vh; }
+  .sys-header { flex-wrap: wrap; padding: 10px; }
+  .compact-nav { display: block; width: calc(100% - 40px); }
+  .sys-hint { order: 1; width: 100%; margin-top: 10px; }
+  .sys-body { padding: 10px; }
+  .logs-toolbar > .h-row { margin-top: 5px; }
+  .log-row { flex-wrap: wrap; }
+  .log-detail { flex-basis: 100%; }
 }
 </style>

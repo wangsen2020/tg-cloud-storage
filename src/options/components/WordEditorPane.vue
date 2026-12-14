@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { editorText as t } from '../../shared/i18n/editor';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { renderAsync } from 'docx-preview';
 import mammoth from 'mammoth';
@@ -49,7 +50,7 @@ async function renderReadPreview(nextBlob: Blob) {
       breakPages: true
     });
   } catch (err) {
-    emit('error', err instanceof Error ? err.message : 'Word 文档预览渲染失败');
+    emit('error', err instanceof Error ? err.message : t.wordFailed);
   }
 }
 
@@ -79,7 +80,7 @@ async function enterEditMode() {
     });
     mode.value = 'edit';
   } catch (err) {
-    emit('error', err instanceof Error ? err.message : '转换 Word 为可编辑格式失败');
+    emit('error', err instanceof Error ? err.message : t.conversionFailed);
   } finally {
     converting.value = false;
   }
@@ -92,7 +93,7 @@ function switchToReadMode() {
 
 async function exportBlob(): Promise<{ blob: Blob; mimeType: string }> {
   if (!editor.value) {
-    throw new Error('请先切换到“编辑模式”并修改文档后再保存');
+    throw new Error(t.editFirst);
   }
   const htmlContent = editor.value.getHTML();
   const title = props.filename.replace(/\.docx$/i, '') || 'Document';
@@ -137,7 +138,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="isLegacyDoc" class="word-legacy-notice">
-    旧版二进制 `.doc` 格式暂不支持浏览器直接解析与编辑，请下载后另存为 `.docx` 再上传。
+    {{ t.legacyWord }}
   </div>
 
   <div v-else class="word-pane">
@@ -149,7 +150,7 @@ onBeforeUnmount(() => {
           :class="{ 'ctl-btn-primary': mode === 'read' }"
           @click="switchToReadMode"
         >
-          原版阅读
+          {{ t.original }}
         </button>
         <button
           type="button"
@@ -158,7 +159,7 @@ onBeforeUnmount(() => {
           :disabled="converting"
           @click="enterEditMode"
         >
-          {{ converting ? '正在转换...' : '在线编辑' }}
+          {{ converting ? t.converting : t.edit }}
         </button>
       </div>
 
@@ -169,7 +170,7 @@ onBeforeUnmount(() => {
           :class="{ 'ctl-btn-primary': editor.isActive('bold') }"
           @click="editor.chain().focus().toggleBold().run()"
         >
-          加粗
+          {{ t.bold }}
         </button>
         <button
           type="button"
@@ -177,7 +178,7 @@ onBeforeUnmount(() => {
           :class="{ 'ctl-btn-primary': editor.isActive('italic') }"
           @click="editor.chain().focus().toggleItalic().run()"
         >
-          斜体
+          {{ t.italic }}
         </button>
         <button
           type="button"
@@ -201,14 +202,14 @@ onBeforeUnmount(() => {
           :class="{ 'ctl-btn-primary': editor.isActive('bulletList') }"
           @click="editor.chain().focus().toggleBulletList().run()"
         >
-          列表
+          {{ t.list }}
         </button>
         <button
           type="button"
           class="ctl-btn"
           @click="editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()"
         >
-          插入表格
+          {{ t.table }}
         </button>
         <button
           type="button"
@@ -216,7 +217,7 @@ onBeforeUnmount(() => {
           :disabled="!editor.can().undo()"
           @click="editor.chain().focus().undo().run()"
         >
-          撤销
+          {{ t.undo }}
         </button>
         <button
           type="button"
@@ -224,7 +225,7 @@ onBeforeUnmount(() => {
           :disabled="!editor.can().redo()"
           @click="editor.chain().focus().redo().run()"
         >
-          重做
+          {{ t.redo }}
         </button>
       </div>
     </div>

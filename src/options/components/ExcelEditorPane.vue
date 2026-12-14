@@ -1,6 +1,17 @@
-<script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+<script lang="ts">
 import Spreadsheet from 'x-data-spreadsheet';
+import { uiLocale } from '../../shared/i18n/locale';
+import sheetLocales from './spreadsheet-locales.json';
+
+// The library adds a fallback entry on each call. Register once per module.
+if (uiLocale === 'id' || uiLocale === 'ru' || uiLocale === 'pt-BR') {
+  Spreadsheet.locale(uiLocale, sheetLocales[uiLocale]);
+}
+</script>
+
+<script setup lang="ts">
+import { editorText as t } from '../../shared/i18n/editor';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import 'x-data-spreadsheet/dist/xspreadsheet.css';
 import {
   exportSpreadsheetBlob,
@@ -60,13 +71,13 @@ async function initSpreadsheet(nextBlob: Blob) {
       emit('dirty');
     });
   } catch (err) {
-    emit('error', err instanceof Error ? err.message : 'Excel 文件解析失败');
+    emit('error', err instanceof Error ? err.message : t.excelFailed);
   }
 }
 
 function exportBlob(): { blob: Blob; mimeType: string } {
   if (!instance) {
-    throw new Error('表格编辑器尚未就绪');
+    throw new Error(t.sheetNotReady);
   }
   const data = instance.getData() as unknown as SpreadsheetSheetData[];
   return exportSpreadsheetBlob(data, props.filename);

@@ -1,0 +1,482 @@
+{
+  "id": {
+    "toolbar": {
+      "undo": "Urungkan",
+      "redo": "Ulangi",
+      "print": "Cetak",
+      "paintformat": "Salin format",
+      "clearformat": "Hapus format",
+      "format": "Format",
+      "fontName": "Font",
+      "fontSize": "Ukuran font",
+      "fontBold": "Tebal",
+      "fontItalic": "Miring",
+      "underline": "Garis bawah",
+      "strike": "Coret",
+      "color": "Warna teks",
+      "bgcolor": "Warna isian",
+      "border": "Batas",
+      "merge": "Gabungkan sel",
+      "align": "Perataan horizontal",
+      "valign": "Perataan vertikal",
+      "textwrap": "Bungkus teks",
+      "freeze": "Bekukan sel",
+      "autofilter": "Filter",
+      "formula": "Fungsi",
+      "more": "Lainnya"
+    },
+    "contextmenu": {
+      "copy": "Salin",
+      "cut": "Potong",
+      "paste": "Tempel",
+      "pasteValue": "Tempel nilai saja",
+      "pasteFormat": "Tempel format saja",
+      "hide": "Sembunyikan",
+      "insertRow": "Sisipkan baris",
+      "insertColumn": "Sisipkan kolom",
+      "deleteSheet": "Hapus",
+      "deleteRow": "Hapus baris",
+      "deleteColumn": "Hapus kolom",
+      "deleteCell": "Hapus sel",
+      "deleteCellText": "Hapus teks sel",
+      "validation": "Validasi data",
+      "cellprintable": "Aktifkan ekspor",
+      "cellnonprintable": "Nonaktifkan ekspor",
+      "celleditable": "Aktifkan pengeditan",
+      "cellnoneditable": "Nonaktifkan pengeditan"
+    },
+    "print": {
+      "size": "Ukuran kertas",
+      "orientation": "Orientasi halaman",
+      "orientations": [
+        "Lanskap",
+        "Potret"
+      ]
+    },
+    "format": {
+      "normal": "Normal",
+      "text": "Teks biasa",
+      "number": "Angka",
+      "percent": "Persen",
+      "rmb": "RMB",
+      "usd": "USD",
+      "eur": "EUR",
+      "date": "Tanggal",
+      "time": "Waktu",
+      "datetime": "Tanggal dan waktu",
+      "duration": "Durasi"
+    },
+    "formula": {
+      "sum": "Jumlah",
+      "average": "Rata-rata",
+      "max": "Maksimum",
+      "min": "Minimum",
+      "_if": "JIKA",
+      "and": "DAN",
+      "or": "ATAU",
+      "concat": "Gabung"
+    },
+    "validation": {
+      "required": "Wajib diisi",
+      "notMatch": "Tidak sesuai aturan validasi",
+      "between": "Harus antara {} dan {}",
+      "notBetween": "Harus di luar rentang {} sampai {}",
+      "notIn": "Tidak ada dalam daftar",
+      "equal": "Harus sama dengan {}",
+      "notEqual": "Tidak boleh sama dengan {}",
+      "lessThan": "Harus kurang dari {}",
+      "lessThanEqual": "Maksimum {}",
+      "greaterThan": "Harus lebih dari {}",
+      "greaterThanEqual": "Minimum {}"
+    },
+    "error": {
+      "pasteForMergedCell": "Tidak dapat dilakukan pada sel gabungan"
+    },
+    "calendar": {
+      "weeks": [
+        "Min",
+        "Sen",
+        "Sel",
+        "Rab",
+        "Kam",
+        "Jum",
+        "Sab"
+      ],
+      "months": [
+        "Januari",
+        "Februari",
+        "Maret",
+        "April",
+        "Mei",
+        "Juni",
+        "Juli",
+        "Agustus",
+        "September",
+        "Oktober",
+        "November",
+        "Desember"
+      ]
+    },
+    "button": {
+      "next": "Berikutnya",
+      "cancel": "Batal",
+      "remove": "Hapus",
+      "save": "Simpan",
+      "ok": "OK"
+    },
+    "sort": {
+      "desc": "Urutkan Z–A",
+      "asc": "Urutkan A–Z"
+    },
+    "filter": {
+      "empty": "Kosong"
+    },
+    "dataValidation": {
+      "mode": "Mode",
+      "range": "Rentang sel",
+      "criteria": "Kriteria",
+      "modeType": {
+        "cell": "Sel",
+        "column": "Kolom",
+        "row": "Baris"
+      },
+      "type": {
+        "list": "Daftar",
+        "number": "Angka",
+        "date": "Tanggal",
+        "phone": "Telepon",
+        "email": "Email"
+      },
+      "operator": {
+        "be": "antara",
+        "nbe": "di luar rentang",
+        "lt": "kurang dari",
+        "lte": "kurang dari atau sama dengan",
+        "gt": "lebih dari",
+        "gte": "lebih dari atau sama dengan",
+        "eq": "sama dengan",
+        "neq": "tidak sama dengan"
+      }
+    }
+  },
+  "pt-BR": {
+    "toolbar": {
+      "undo": "Desfazer",
+      "redo": "Refazer",
+      "print": "Imprimir",
+      "paintformat": "Copiar formatação",
+      "clearformat": "Limpar formatação",
+      "format": "Formato",
+      "fontName": "Fonte",
+      "fontSize": "Tamanho da fonte",
+      "fontBold": "Negrito",
+      "fontItalic": "Itálico",
+      "underline": "Sublinhado",
+      "strike": "Tachado",
+      "color": "Cor do texto",
+      "bgcolor": "Cor de preenchimento",
+      "border": "Bordas",
+      "merge": "Mesclar células",
+      "align": "Alinhamento horizontal",
+      "valign": "Alinhamento vertical",
+      "textwrap": "Quebra de texto",
+      "freeze": "Congelar célula",
+      "autofilter": "Filtrar",
+      "formula": "Funções",
+      "more": "Mais"
+    },
+    "contextmenu": {
+      "copy": "Copiar",
+      "cut": "Recortar",
+      "paste": "Colar",
+      "pasteValue": "Colar só valores",
+      "pasteFormat": "Colar só formatação",
+      "hide": "Ocultar",
+      "insertRow": "Inserir linha",
+      "insertColumn": "Inserir coluna",
+      "deleteSheet": "Excluir",
+      "deleteRow": "Excluir linha",
+      "deleteColumn": "Excluir coluna",
+      "deleteCell": "Excluir célula",
+      "deleteCellText": "Limpar texto da célula",
+      "validation": "Validação de dados",
+      "cellprintable": "Ativar exportação",
+      "cellnonprintable": "Desativar exportação",
+      "celleditable": "Permitir edição",
+      "cellnoneditable": "Bloquear edição"
+    },
+    "print": {
+      "size": "Tamanho do papel",
+      "orientation": "Orientação da página",
+      "orientations": [
+        "Paisagem",
+        "Retrato"
+      ]
+    },
+    "format": {
+      "normal": "Normal",
+      "text": "Texto simples",
+      "number": "Número",
+      "percent": "Porcentagem",
+      "rmb": "RMB",
+      "usd": "USD",
+      "eur": "EUR",
+      "date": "Data",
+      "time": "Hora",
+      "datetime": "Data e hora",
+      "duration": "Duração"
+    },
+    "formula": {
+      "sum": "Soma",
+      "average": "Média",
+      "max": "Máximo",
+      "min": "Mínimo",
+      "_if": "SE",
+      "and": "E",
+      "or": "OU",
+      "concat": "Concatenar"
+    },
+    "validation": {
+      "required": "Campo obrigatório",
+      "notMatch": "Valor inválido",
+      "between": "Deve estar entre {} e {}",
+      "notBetween": "Deve estar fora do intervalo de {} a {}",
+      "notIn": "Fora da lista",
+      "equal": "Deve ser igual a {}",
+      "notEqual": "Deve ser diferente de {}",
+      "lessThan": "Deve ser menor que {}",
+      "lessThanEqual": "Deve ser menor ou igual a {}",
+      "greaterThan": "Deve ser maior que {}",
+      "greaterThanEqual": "Deve ser maior ou igual a {}"
+    },
+    "error": {
+      "pasteForMergedCell": "Ação indisponível para células mescladas"
+    },
+    "calendar": {
+      "weeks": [
+        "Dom",
+        "Seg",
+        "Ter",
+        "Qua",
+        "Qui",
+        "Sex",
+        "Sáb"
+      ],
+      "months": [
+        "Janeiro",
+        "Fevereiro",
+        "Março",
+        "Abril",
+        "Maio",
+        "Junho",
+        "Julho",
+        "Agosto",
+        "Setembro",
+        "Outubro",
+        "Novembro",
+        "Dezembro"
+      ]
+    },
+    "button": {
+      "next": "Avançar",
+      "cancel": "Cancelar",
+      "remove": "Remover",
+      "save": "Salvar",
+      "ok": "OK"
+    },
+    "sort": {
+      "desc": "Ordenar de Z a A",
+      "asc": "Ordenar de A a Z"
+    },
+    "filter": {
+      "empty": "Vazio"
+    },
+    "dataValidation": {
+      "mode": "Modo",
+      "range": "Intervalo de células",
+      "criteria": "Critérios",
+      "modeType": {
+        "cell": "Célula",
+        "column": "Coluna",
+        "row": "Linha"
+      },
+      "type": {
+        "list": "Lista",
+        "number": "Número",
+        "date": "Data",
+        "phone": "Telefone",
+        "email": "E-mail"
+      },
+      "operator": {
+        "be": "entre",
+        "nbe": "fora do intervalo",
+        "lt": "menor que",
+        "lte": "menor ou igual a",
+        "gt": "maior que",
+        "gte": "maior ou igual a",
+        "eq": "igual a",
+        "neq": "diferente de"
+      }
+    }
+  },
+  "ru": {
+    "toolbar": {
+      "undo": "Отменить",
+      "redo": "Повторить",
+      "print": "Печать",
+      "paintformat": "Копировать формат",
+      "clearformat": "Очистить формат",
+      "format": "Формат",
+      "fontName": "Шрифт",
+      "fontSize": "Размер шрифта",
+      "fontBold": "Полужирный",
+      "fontItalic": "Курсив",
+      "underline": "Подчёркивание",
+      "strike": "Зачёркивание",
+      "color": "Цвет текста",
+      "bgcolor": "Цвет заливки",
+      "border": "Границы",
+      "merge": "Объединить ячейки",
+      "align": "Выравнивание по горизонтали",
+      "valign": "Выравнивание по вертикали",
+      "textwrap": "Перенос текста",
+      "freeze": "Закрепить ячейку",
+      "autofilter": "Фильтр",
+      "formula": "Функции",
+      "more": "Ещё"
+    },
+    "contextmenu": {
+      "copy": "Копировать",
+      "cut": "Вырезать",
+      "paste": "Вставить",
+      "pasteValue": "Вставить только значения",
+      "pasteFormat": "Вставить только формат",
+      "hide": "Скрыть",
+      "insertRow": "Вставить строку",
+      "insertColumn": "Вставить столбец",
+      "deleteSheet": "Удалить",
+      "deleteRow": "Удалить строку",
+      "deleteColumn": "Удалить столбец",
+      "deleteCell": "Удалить ячейку",
+      "deleteCellText": "Очистить текст ячейки",
+      "validation": "Проверка данных",
+      "cellprintable": "Разрешить экспорт",
+      "cellnonprintable": "Запретить экспорт",
+      "celleditable": "Разрешить правку",
+      "cellnoneditable": "Запретить правку"
+    },
+    "print": {
+      "size": "Формат бумаги",
+      "orientation": "Ориентация страницы",
+      "orientations": [
+        "Альбомная",
+        "Книжная"
+      ]
+    },
+    "format": {
+      "normal": "Обычный",
+      "text": "Текст",
+      "number": "Число",
+      "percent": "Процент",
+      "rmb": "RMB",
+      "usd": "USD",
+      "eur": "EUR",
+      "date": "Дата",
+      "time": "Время",
+      "datetime": "Дата и время",
+      "duration": "Длительность"
+    },
+    "formula": {
+      "sum": "Сумма",
+      "average": "Среднее",
+      "max": "Максимум",
+      "min": "Минимум",
+      "_if": "ЕСЛИ",
+      "and": "И",
+      "or": "ИЛИ",
+      "concat": "Объединить"
+    },
+    "validation": {
+      "required": "Обязательное поле",
+      "notMatch": "Значение не прошло проверку",
+      "between": "От {} до {}",
+      "notBetween": "Вне диапазона от {} до {}",
+      "notIn": "Нет в списке",
+      "equal": "Должно равняться {}",
+      "notEqual": "Не должно равняться {}",
+      "lessThan": "Меньше {}",
+      "lessThanEqual": "Не больше {}",
+      "greaterThan": "Больше {}",
+      "greaterThanEqual": "Не меньше {}"
+    },
+    "error": {
+      "pasteForMergedCell": "Недоступно для объединённых ячеек"
+    },
+    "calendar": {
+      "weeks": [
+        "Вс",
+        "Пн",
+        "Вт",
+        "Ср",
+        "Чт",
+        "Пт",
+        "Сб"
+      ],
+      "months": [
+        "Январь",
+        "Февраль",
+        "Март",
+        "Апрель",
+        "Май",
+        "Июнь",
+        "Июль",
+        "Август",
+        "Сентябрь",
+        "Октябрь",
+        "Ноябрь",
+        "Декабрь"
+      ]
+    },
+    "button": {
+      "next": "Далее",
+      "cancel": "Отмена",
+      "remove": "Удалить",
+      "save": "Сохранить",
+      "ok": "ОК"
+    },
+    "sort": {
+      "desc": "От Я до А",
+      "asc": "От А до Я"
+    },
+    "filter": {
+      "empty": "Пусто"
+    },
+    "dataValidation": {
+      "mode": "Режим",
+      "range": "Диапазон ячеек",
+      "criteria": "Критерии",
+      "modeType": {
+        "cell": "Ячейка",
+        "column": "Столбец",
+        "row": "Строка"
+      },
+      "type": {
+        "list": "Список",
+        "number": "Число",
+        "date": "Дата",
+        "phone": "Телефон",
+        "email": "Эл. почта"
+      },
+      "operator": {
+        "be": "между",
+        "nbe": "вне диапазона",
+        "lt": "меньше",
+        "lte": "не больше",
+        "gt": "больше",
+        "gte": "не меньше",
+        "eq": "равно",
+        "neq": "не равно"
+      }
+    }
+  }
+}

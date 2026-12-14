@@ -1,0 +1,20 @@
+{
+  "urlChanged": "URL video berubah. Kembali ke video dan pilih Simpan lagi.",
+  "videoHttp": "Telegram mengembalikan HTTP {status}. Pastikan video dapat diputar dan coba lagi.",
+  "noVideo": "Telegram belum menyediakan video asli.",
+  "unverified": "Bagian video ini tidak dapat diverifikasi. Putar video dan coba lagi.",
+  "invalidPart": "Urutan bagian video salah atau ukurannya terlalu besar. Coba lagi.",
+  "emptyPart": "Bagian video kosong. Coba lagi.",
+  "lengthMismatch": "Ukuran bagian video tidak sesuai. Coba lagi.",
+  "incompletePart": "Bagian video tidak lengkap. Coba lagi.",
+  "videoTimeout": "Gagal terhubung ke Telegram atau waktu memuat video habis. Pastikan video dapat diputar dan coba lagi.",
+  "sourceChanged": "URL video berubah. Kembali ke video dan pilih Simpan lagi.",
+  "sizeLimit": "Ukuran media melebihi batas {limit} MiB. Muat ulang halaman dan coba lagi.",
+  "mediaHttp": "Telegram mengembalikan HTTP {status}. Putar video sebelum menyimpannya.",
+  "noMedia": "Telegram belum menyediakan media asli.",
+  "invalidSize": "Ukuran media tidak valid atau file terlalu besar. Muat ulang halaman dan coba lagi.",
+  "rangeFailed": "Bagian video Telegram tidak dapat diverifikasi.",
+  "sequence": "Urutan bagian video Telegram salah. Coba lagi.",
+  "truncated": "Bagian video tidak lengkap. Coba lagi.",
+  "mediaTimeout": "Gagal membaca media dari Telegram. Pastikan media dapat diputar dan coba lagi."
+}

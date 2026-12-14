@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { editorText as t } from '../../shared/i18n/editor';
 import { computed, ref, watch } from 'vue';
 import { renderSafeMarkdown } from '../utils/markdown';
 
@@ -21,7 +22,7 @@ async function loadFromBlob(nextBlob: Blob) {
   try {
     sourceText.value = await nextBlob.text();
   } catch (err) {
-    emit('error', err instanceof Error ? err.message : '读取 Markdown 文件失败');
+    emit('error', err instanceof Error ? err.message : t.markdownFailed);
   }
 }
 
@@ -61,7 +62,7 @@ watch(
           :class="{ 'ctl-btn-primary': mode === 'preview' }"
           @click="mode = 'preview'"
         >
-          渲染预览
+          {{ t.rendered }}
         </button>
         <button
           type="button"
@@ -69,10 +70,10 @@ watch(
           :class="{ 'ctl-btn-primary': mode === 'edit' }"
           @click="mode = 'edit'"
         >
-          源码编辑
+          {{ t.source }}
         </button>
       </div>
-      <span class="ctl-label">GFM Markdown（支持表格 / 代码块 / 任务列表）</span>
+      <span class="ctl-label">{{ t.markdownHint }}</span>
     </div>
 
     <div v-if="mode === 'preview'" class="md-preview-host" v-html="renderedHtml" />

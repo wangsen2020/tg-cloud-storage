@@ -1,3 +1,5 @@
+import { uiLocale } from '../shared/i18n/locale';
+import { contentText as t } from '../shared/i18n/content';
 import { isTelegramVideoSource, readTelegramMedia, telegramMediaLimit } from '../shared/telegram-page-media';
 import { mountDocumentLinks } from './document-links';
 import type { RuntimeRequest, RuntimeResponse, UploadResourcePayload } from '../shared/messages';
@@ -37,6 +39,7 @@ export function mountMediaSave() {
   document.getElementById(hostId)?.remove();
   const host = document.createElement('div');
   host.id = hostId;
+  host.lang = uiLocale;
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>
     :host{all:initial;position:fixed;z-index:2147483647;pointer-events:none}
@@ -49,7 +52,7 @@ export function mountMediaSave() {
     .status{position:fixed;right:15px;bottom:15px;padding-inline-end:26px;pointer-events:auto}
     .status button{position:absolute;inset: -5px -5px auto auto;width:24px;height:24px;z-index:1}
     @media(pointer:coarse){button{width:44px;height:44px}.tip{top:49px}}
-  </style><button type="button" hidden aria-label="保存到 TG 云盘" aria-describedby="tg-tip">${cloudIcon}</button><output class="tip" id="tg-tip" hidden>保存到 TG 云盘</output><output class="status" aria-live="polite" hidden><span></span><button type="button" aria-label="关闭提示">×</button></output>`;
+  </style><button type="button" hidden aria-label="${t.saveToDrive}" aria-describedby="tg-tip">${cloudIcon}</button><output class="tip" id="tg-tip" hidden>${t.saveToDrive}</output><output class="status" aria-live="polite" hidden><span></span><button type="button" aria-label="${t.dismiss}">×</button></output>`;
   const button = root.querySelector('button')!;
   const tip = root.querySelector<HTMLOutputElement>('.tip')!;
   const status = root.querySelector<HTMLOutputElement>('.status')!;
@@ -75,7 +78,7 @@ export function mountMediaSave() {
     host.style.left = x + 'px';
     host.style.top = y + 'px';
     button.setAttribute('aria-disabled', String(!!url && uploading.has(url)));
-    tip.textContent = url && uploading.has(url) ? '正在上传…' : '保存到 TG 云盘';
+    tip.textContent = url && uploading.has(url) ? t.uploading : t.saveToDrive;
   }
 
   function findMedia(node: Element): MediaTarget | undefined {
@@ -154,7 +157,7 @@ export function mountMediaSave() {
     uploading.add(url);
     onState();
     layout();
-    notify('正在保存到 TG 云盘…', 0);
+    notify(t.saving, 0);
     try {
       const payload: UploadResourcePayload = { url, pageTitle: document.title, expectedDocument };
       if (telegramVideo && isTelegramVideoSource(new URL(url))) {
@@ -167,11 +170,11 @@ export function mountMediaSave() {
       }
       const message: RuntimeRequest = { type: 'UPLOAD_URL_TO_TG', payload };
       const response = await chrome.runtime.sendMessage(message) as RuntimeResponse | undefined;
-      if (!response?.ok) throw new Error(response?.error || '请刷新网页再试');
-      notify('已保存到 TG 云盘');
+      if (!response?.ok) throw new Error(response?.error || t.reload);
+      notify(t.saved);
     } catch (error) {
       notify(error instanceof Error && !/context invalidated/i.test(error.message)
-        ? error.message : '请刷新网页后重试', 7000);
+        ? error.message : t.retry, 7000);
     } finally {
       uploading.delete(url);
       onState();
@@ -184,7 +187,7 @@ export function mountMediaSave() {
     if (target?.isConnected && isTelegram()) target = findMedia(target);
     const url = target?.isConnected && mediaUrl(target);
     if (url) void save(url, false, undefined, !!target && isTelegram() && !!videoFor(target));
-    else if (target?.matches(telegramAttachment)) notify('请先播放视频，等画面开始加载后再保存', 7000);
+    else if (target?.matches(telegramAttachment)) notify(t.playFirst, 7000);
   });
   mountDocumentLinks(host, cloudIcon, (url, update) => save(url, true, () => update(uploading.has(url))));
 }

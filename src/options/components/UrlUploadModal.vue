@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { editorText as t } from '../../shared/i18n/editor';
 import { ref } from 'vue';
 import { ElInput } from 'element-plus';
 import ToolbarIconButton from './ToolbarIconButton.vue';
@@ -21,17 +22,17 @@ function handleSubmit() {
   errorMsg.value = '';
   const trimmed = urlInput.value.trim();
   if (!trimmed) {
-    errorMsg.value = '请输入有效的 http/https 资源链接';
+    errorMsg.value = t.enterUrl;
     return;
   }
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      errorMsg.value = '仅支持 http 或 https 链接';
+      errorMsg.value = t.protocol;
       return;
     }
   } catch {
-    errorMsg.value = '链接格式不正确';
+    errorMsg.value = t.invalidUrl;
     return;
   }
   emit('submit', {
@@ -45,29 +46,29 @@ function handleSubmit() {
   <div v-if="visible" class="modal-mask" @click.self="emit('close')">
     <div class="modal-card url-modal">
       <div class="modal-header">
-        <h3 class="modal-title">通过链接上传到 TG 云盘</h3>
-        <ToolbarIconButton icon="close" label="关闭" @click="emit('close')" />
+        <h3 class="modal-title">{{ t.uploadFromUrl }}</h3>
+        <ToolbarIconButton icon="close" :label="t.close" @click="emit('close')" />
       </div>
 
       <div class="form-row">
-        <label class="ctl-label form-label" for="url-upload-link">资源 URL</label>
+        <label class="ctl-label form-label" for="url-upload-link">{{ t.url }}</label>
         <el-input
           id="url-upload-link"
           v-model="urlInput"
           clearable
           class="form-control"
-          placeholder="https://example.com/paper.pdf 或图片/视频直链"
+          :placeholder="t.urlPlaceholder"
         />
       </div>
 
       <div class="form-row">
-        <label class="ctl-label form-label" for="url-upload-name">自定义文件名</label>
+        <label class="ctl-label form-label" for="url-upload-name">{{ t.filename }}</label>
         <el-input
           id="url-upload-name"
           v-model="nameInput"
           clearable
           class="form-control"
-          placeholder="可选，留空自动识别"
+          :placeholder="t.optional"
         />
       </div>
 
@@ -80,9 +81,9 @@ function handleSubmit() {
           :disabled="props.uploading"
           @click="handleSubmit"
         >
-          {{ props.uploading ? '上传中...' : '开始抓取并上传' }}
+          {{ props.uploading ? t.uploading : t.fetchUpload }}
         </button>
-        <button type="button" class="ctl-btn" @click="emit('close')">取消</button>
+        <button type="button" class="ctl-btn" @click="emit('close')">{{ t.cancel }}</button>
       </div>
     </div>
   </div>
@@ -100,6 +101,8 @@ function handleSubmit() {
 }
 
 .form-label {
+  height: auto;
+  white-space: normal;
   width: 96px;
   margin-right: 10px;
 }

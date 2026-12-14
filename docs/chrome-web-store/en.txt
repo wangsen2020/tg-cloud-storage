@@ -1,0 +1,9 @@
+Use Telegram as a personal cloud drive in Chrome. Save a PDF from a web page, collect photos and videos in folders, or select several files at once without downloading them to your computer first.
+
+• Save supported images, videos and documents from the page or the extension popup.
+• Preview files in the browser and edit supported Word, Excel, Markdown and text files.
+• Back up the file index before changing computers or removing the extension.
+
+Setup requires your own Telegram bot and private channel. Files go directly to Telegram. The index stays in your browser unless you export it or back it up. Keep the source page open until reading finishes. Telegram limits and site permissions apply.
+
+TGCloud follows Chrome’s interface language and supports English, Simplified Chinese, Indonesian, Brazilian Portuguese and Russian. Other languages use English.

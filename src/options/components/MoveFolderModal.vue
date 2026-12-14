@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { uiLocale } from '../../shared/i18n/locale';
+import { editorText as t } from '../../shared/i18n/editor';
 import { computed, ref, watch } from 'vue';
 import type { CloudFolderRecord } from '../../shared/types';
 import FileIcon from '../../shared/FileIcon.vue';
@@ -97,7 +99,7 @@ const treeNodes = computed<FolderTreeNode[]>(() => {
     byParent.set(pid, list);
   }
   for (const list of byParent.values()) {
-    list.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    list.sort((a, b) => a.name.localeCompare(b.name, uiLocale));
   }
 
   const rootChildren = byParent.get(0) ?? [];
@@ -105,7 +107,7 @@ const treeNodes = computed<FolderTreeNode[]>(() => {
   const result: FolderTreeNode[] = [
     {
       id: 0,
-      name: '我的文件',
+      name: t.myFiles,
       depth: 0,
       hasChildren: rootChildren.length > 0,
       expanded: rootExpanded,
@@ -174,13 +176,13 @@ function handleCreateInline() {
     <div class="modal-card move-modal">
       <div class="modal-header">
         <div class="h-row">
-          <h3 class="modal-title">移动到</h3>
-          <span class="move-count-pill">已选 {{ itemCount }} 项</span>
+          <h3 class="modal-title">{{ t.moveTo }}</h3>
+          <span class="move-count-pill">{{ t.selected(itemCount) }}</span>
         </div>
-        <ToolbarIconButton icon="close" label="关闭" @click="emit('close')" />
+        <ToolbarIconButton icon="close" :label="t.close" @click="emit('close')" />
       </div>
 
-      <div class="folder-tree-list" role="tree" aria-label="目标文件夹">
+      <div class="folder-tree-list" role="tree" :aria-label="t.destination">
         <div
           v-for="node in treeNodes"
           :key="node.id"
@@ -200,7 +202,7 @@ function handleCreateInline() {
             v-if="node.hasChildren"
             type="button"
             class="tree-toggle"
-            :aria-label="node.expanded ? '折叠' : '展开'"
+            :aria-label="node.expanded ? t.collapse : t.expand"
             @click.stop="toggleExpand(node.id)"
           >
             <svg
@@ -246,29 +248,29 @@ function handleCreateInline() {
           v-model="newFolderName"
           type="text"
           class="ctl-input move-create-input"
-          placeholder="输入新建子文件夹名称..."
+          :placeholder="t.folderName"
           @keyup.enter="handleCreateInline"
           @keyup.escape="creating = false"
         />
         <button type="button" class="ctl-btn ctl-btn-primary" @click="handleCreateInline">
-          创建
+          {{ t.create }}
         </button>
-        <button type="button" class="ctl-btn" @click="creating = false">取消</button>
+        <button type="button" class="ctl-btn" @click="creating = false">{{ t.cancel }}</button>
       </div>
 
       <div class="move-footer h-row">
         <button type="button" class="ctl-btn" @click="creating = !creating">
-          + 新建文件夹
+          {{ t.newFolder }}
         </button>
         <div class="h-row">
-          <button type="button" class="ctl-btn" @click="emit('close')">取消</button>
+          <button type="button" class="ctl-btn" @click="emit('close')">{{ t.cancel }}</button>
           <button
             type="button"
             class="ctl-btn ctl-btn-primary"
             :disabled="moving || excludedSet.has(selectedTargetId)"
             @click="emit('confirm', selectedTargetId)"
           >
-            {{ moving ? '移动中...' : '确认' }}
+            {{ moving ? t.moving : t.confirm }}
           </button>
         </div>
       </div>

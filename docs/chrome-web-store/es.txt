@@ -1,0 +1,7 @@
+Usa tu canal privado de Telegram como una nube personal en Chrome. Guarda imágenes, vídeos y documentos de la web sin descargarlos primero en el ordenador.
+
+Abre TGCloud para seleccionar varios archivos de la página y organizarlos en carpetas. Puedes previsualizar archivos y editar documentos compatibles de Word, Excel, Markdown y texto.
+
+Necesitas tu propio bot de Telegram y un canal privado. Los archivos se envían directamente a Telegram y el índice se guarda en el navegador. Haz una copia del índice antes de cambiar de equipo o desinstalar la extensión. Mantén abierta la página hasta que termine la lectura. Se aplican los permisos del sitio y los límites de Telegram.
+
+La interfaz está disponible en inglés, chino simplificado, indonesio, portugués de Brasil y ruso. Si usas Chrome en español, TGCloud se mostrará en inglés.

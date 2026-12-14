@@ -1,3 +1,4 @@
+import { storageText as t } from '../shared/i18n/storage';
 import Dexie, { type Table } from 'dexie';
 import type {
   CloudAccountRecord,
@@ -204,14 +205,14 @@ export async function createFolder(
 ): Promise<CloudFolderRecord> {
   const trimmed = name.trim();
   if (!trimmed) {
-    throw new Error('文件夹名称不能为空');
+    throw new Error(t.folderRequired);
   }
   const duplicate = await database.folders
     .where('[parentId+name]')
     .equals([parentId, trimmed])
     .first();
   if (duplicate) {
-    throw new Error(`文件夹 "${trimmed}" 已存在`);
+    throw new Error(t.folderExists(trimmed));
   }
   const now = Date.now();
   const record: CloudFolderRecord = {
@@ -231,16 +232,16 @@ export async function renameFolder(
 ): Promise<void> {
   const trimmed = newName.trim();
   if (!trimmed) {
-    throw new Error('文件夹名称不能为空');
+    throw new Error(t.folderRequired);
   }
   const existing = await database.folders.get(id);
-  if (!existing) throw new Error('文件夹不存在');
+  if (!existing) throw new Error(t.folderMissing);
   const duplicate = await database.folders
     .where('[parentId+name]')
     .equals([existing.parentId, trimmed])
     .first();
   if (duplicate && duplicate.id !== id) {
-    throw new Error(`文件夹 "${trimmed}" 已存在`);
+    throw new Error(t.folderExists(trimmed));
   }
   await database.folders.update(id, { name: trimmed, updatedAt: Date.now() });
 }
@@ -249,17 +250,17 @@ export async function deleteFolder(
   id: number,
   database: TgCloudDatabase = db
 ): Promise<void> {
-  if (id <= 0) throw new Error('根目录不可删除');
+  if (id <= 0) throw new Error(t.root);
   await database.transaction('rw', [database.folders, database.files, database.folderCounts], async () => {
     const folder = await database.folders.get(id);
-    if (!folder) throw new Error('文件夹不存在');
+    if (!folder) throw new Error(t.folderMissing);
     const childFolder = await database.folders.where('parentId').equals(id).first();
     if (childFolder) {
-      throw new Error('请先删除或移出子文件夹后再删除此文件夹');
+      throw new Error(t.subfolders);
     }
     const activeFile = await database.files.where('[status+folderId+createdAt]').between(['active', id, 0], ['active', id, Number.MAX_SAFE_INTEGER]).first();
     if (activeFile) {
-      throw new Error('文件夹内仍有文件，请先移出或删除文件');
+      throw new Error(t.nonempty);
     }
     await database.folders.delete(id);
     await database.folderCounts.delete(id);
@@ -288,7 +289,7 @@ export async function renameFile(
   database: TgCloudDatabase = db
 ): Promise<void> {
   const trimmed = newName.trim();
-  if (!trimmed) throw new Error('文件名不能为空');
+  if (!trimmed) throw new Error(t.nameRequired);
   await database.files.update(id, { name: trimmed, updatedAt: Date.now() });
 }
 
@@ -348,7 +349,7 @@ export async function moveFiles(
     if (targetFolderId !== 0) {
       const targetFolder = await database.folders.get(targetFolderId);
       if (!targetFolder) {
-        throw new Error('目标文件夹不存在');
+        throw new Error(t.destinationMissing);
       }
     }
     let moved = 0;
@@ -385,7 +386,7 @@ export async function moveFolders(
     if (targetParentId !== 0) {
       const targetFolder = await database.folders.get(targetParentId);
       if (!targetFolder) {
-        throw new Error('目标文件夹不存在');
+        throw new Error(t.destinationMissing);
       }
     }
 
@@ -401,7 +402,7 @@ export async function moveFolders(
 
     for (const id of uniqueIds) {
       if (targetAncestors.has(id)) {
-        throw new Error('不能将文件夹移动到自身或其子文件夹中');
+        throw new Error(t.invalidMove);
       }
     }
 
@@ -415,7 +416,7 @@ export async function moveFolders(
         .equals([targetParentId, folder.name])
         .first();
       if (duplicate && duplicate.id !== id) {
-        throw new Error(`目标目录下已存在同名文件夹 "${folder.name}"`);
+        throw new Error(t.duplicate(folder.name));
       }
       await database.folders.update(id, { parentId: targetParentId, updatedAt: now });
       moved += 1;
@@ -519,7 +520,7 @@ export async function importSnapshot(
   database: TgCloudDatabase = db
 ): Promise<{ addedFolders: number; addedFiles: number }> {
   if (!snapshot || snapshot.version !== 1 || !Array.isArray(snapshot.folders) || !Array.isArray(snapshot.files)) {
-    throw new Error('无效的索引快照格式');
+    throw new Error(t.invalidIndex);
   }
 
   return database.transaction('rw', [database.folders,database.files,database.meta,database.folderCounts,database.thumbs], async () => {

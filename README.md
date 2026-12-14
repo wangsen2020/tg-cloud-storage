@@ -1,13 +1,13 @@
 **Languages:** **English** | [简体中文](./README.zh-CN.md) | [Русский](./README.ru.md) | [Español](./README.es.md) | [Português (Brasil)](./README.pt-BR.md) | [हिन्दी](./README.hi.md) | [Bahasa Indonesia](./README.id.md) | [العربية](./README.ar.md)
 
-[![Official Website](https://img.shields.io/badge/Website-goodexts.com%2Ftg--cloud--drive-06a7ff?style=flat-square&labelColor=0b1116)](https://goodexts.com/tg-cloud-drive) [![Blog Tutorial](https://img.shields.io/badge/Blog-Setup%20%26%20Media%20Guide-10b981?style=flat-square&labelColor=0b1116)](https://goodexts.com/blog/tg-cloud-drive-web-media-library) [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Pending%20Review%20(v0.9.3)-f59e0b?style=flat-square&labelColor=0b1116&logo=googlechrome&logoColor=white)](https://github.com/wangsen2020/tg-cloud-storage/releases) [![Manifest V3](https://img.shields.io/badge/Manifest-V3-06a7ff?style=flat-square&labelColor=0b1116)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3) [![MIT License](https://img.shields.io/badge/License-MIT-06a7ff?style=flat-square&labelColor=0b1116)](./LICENSE)
+[![Official Website](https://img.shields.io/badge/Website-goodexts.com%2Ftg--cloud--drive-06a7ff?style=flat-square&labelColor=0b1116)](https://goodexts.com/tg-cloud-drive) [![Blog Tutorial](https://img.shields.io/badge/Blog-Setup%20%26%20Media%20Guide-10b981?style=flat-square&labelColor=0b1116)](https://goodexts.com/blog/tg-cloud-drive-web-media-library) [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install-16803e?style=flat-square&labelColor=0b1116&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/okalilfakkdecbfnginggkbgnobdkgbe) [![Manifest V3](https://img.shields.io/badge/Manifest-V3-06a7ff?style=flat-square&labelColor=0b1116)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3) [![MIT License](https://img.shields.io/badge/License-MIT-06a7ff?style=flat-square&labelColor=0b1116)](./LICENSE)
 
-# TGCloud (GoodExts TGCloud) · v0.9.3
+# TGCloud (GoodExts TGCloud) · v0.11.0
 
 > **Official Website & Interactive Tutorials:** Visit **[GoodExts TGCloud Official Page](https://goodexts.com/tg-cloud-drive)** for the full product overview, or read the **[Step-by-Step Web Media Library & Bot Setup Tutorial](https://goodexts.com/blog/tg-cloud-drive-web-media-library)** ([Privacy Policy](./PRIVACY.md) · [Online Privacy](https://goodexts.com/tg-cloud-drive/privacy)).  
-> **Chrome Web Store Status:** `v0.9.3` is currently **Under Review** (Extension ID: `okalilfakkdecbfnginggkbgnobdkgbe`). The direct Chrome Web Store install link will be added right here immediately upon approval — meanwhile you can install from [GitHub Releases](https://github.com/wangsen2020/tg-cloud-storage/releases) or build `dist/` locally.
+> **[Install TGCloud from the Chrome Web Store](https://chromewebstore.google.com/detail/okalilfakkdecbfnginggkbgnobdkgbe)** · Chrome distributes new versions after review.
 
-**Turn Telegram into a free, unlimited personal cloud drive right inside Chrome or Edge — no CLI, no Docker, no third-party storage server.**
+**Save images, videos and documents from the web to your own private Telegram channel. Organize them in folders, preview files and edit supported documents in your browser.**
 
 ---
 
@@ -27,7 +27,7 @@
 
 ---
 
-## Key Features (`v0.9.3`)
+## Key Features (`v0.11.0`)
 
 - **100% Free, Unlimited & Zero-Server Privacy**: Connect your own Telegram Bot and Private Channel. All files and credentials stay strictly between your browser and your own Telegram channel — zero speed caps, zero third-party storage servers.
 - **One-Click Web Sniffer & Context Menu (Popup + Content Script)**: Automatically detects images, videos, PDFs, Office files, and archives across DOM and network requests; save single items or batch-upload straight into any target folder.
@@ -38,7 +38,7 @@
 - **Desktop-Class Drive Experience (Element Plus + Light/Dark Mode)**:
   - Grid & List views, persistent top-right Light/Dark mode toggle, browser-style navigation history (`Back` / `Forward` / `Refresh` / `Search`), left-aligned Grid Select-All bar, drag-and-drop folder sorting, multi-select right-click Move modal, and inline click-to-rename (`Enter` / blur auto-save);
   - **System Settings Modal**: IndexedDB local data inspection, JSON index snapshot backup/restore, multi-cloud engine hub, configurable page size (`10/20/50/100`), 5,000-entry FIFO execution & error logs, version history, and Dexie schema upgrade logs.
-- **8-Locale Browser Integration**: `default_locale: en` (fallback for all languages), plus `zh_CN`, `ru`, `es`, `pt_BR`, `hi`, `id`, and `ar`.
+- **Interface language** follows Chrome. TGCloud supports English, Simplified Chinese, Indonesian, Brazilian Portuguese and Russian. Other languages default to English. The extension name, description and toolbar title are available in eight languages.
 
 ---
 

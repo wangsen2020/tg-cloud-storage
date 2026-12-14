@@ -1,0 +1,20 @@
+{
+  "urlChanged": "A URL do vídeo mudou. Volte ao vídeo e clique em “Salvar” de novo.",
+  "videoHttp": "O Telegram retornou HTTP {status}. Confira se o vídeo é reproduzido e tente de novo.",
+  "noVideo": "O Telegram ainda não disponibilizou o vídeo original.",
+  "unverified": "Não foi possível verificar esta parte. Reproduza o vídeo e tente de novo.",
+  "invalidPart": "Parte do vídeo fora de ordem ou muito grande. Tente de novo.",
+  "emptyPart": "Parte do vídeo vazia. Tente de novo.",
+  "lengthMismatch": "Tamanho inesperado da parte do vídeo. Tente de novo.",
+  "incompletePart": "Parte do vídeo incompleta. Tente de novo.",
+  "videoTimeout": "Falha na conexão com o Telegram ou tempo esgotado. Confira se o vídeo é reproduzido e tente de novo.",
+  "sourceChanged": "A URL do vídeo mudou. Volte ao vídeo e clique em “Salvar” de novo.",
+  "sizeLimit": "A mídia excede o limite de {limit} MiB. Recarregue a página e tente de novo.",
+  "mediaHttp": "O Telegram retornou HTTP {status}. Reproduza o vídeo antes de salvar.",
+  "noMedia": "O Telegram ainda não disponibilizou a mídia original.",
+  "invalidSize": "Tamanho de mídia inválido ou arquivo muito grande. Recarregue a página e tente de novo.",
+  "rangeFailed": "Não foi possível verificar a parte do vídeo do Telegram.",
+  "sequence": "As partes do vídeo do Telegram estão fora de ordem. Tente de novo.",
+  "truncated": "Parte do vídeo incompleta. Tente de novo.",
+  "mediaTimeout": "Não foi possível ler a mídia do Telegram. Verifique a reprodução e tente de novo."
+}

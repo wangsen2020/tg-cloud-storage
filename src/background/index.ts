@@ -1,3 +1,4 @@
+import { backgroundText as t } from '../shared/i18n/background';
 import { isTelegramVideoSource, telegramMediaLimit } from '../shared/telegram-page-media';
 import { readTelegramVideoFromTab } from './telegram-media';
 import { connectDrive } from './drive';
@@ -107,17 +108,17 @@ function setupContextMenus(): void {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: 'tg-save-image',
-      title: '保存图片到 TG 云盘',
+      title: t.saveImage,
       contexts: ['image']
     });
     chrome.contextMenus.create({
       id: 'tg-save-video',
-      title: '保存视频到 TG 云盘',
+      title: t.saveVideo,
       contexts: ['video']
     });
     chrome.contextMenus.create({
       id: 'tg-save-link',
-      title: '保存文档/链接到 TG 云盘',
+      title: t.saveLink,
       contexts: ['link']
     });
   });
@@ -148,7 +149,7 @@ function showNotification(title: string, message: string): void {
 async function uploadUrlToTelegram(payload: UploadResourcePayload, sender?: chrome.runtime.MessageSender): Promise<CloudFileRecord> {
   const config = await getConfig();
   if (!config.botToken || !config.chatId) {
-    throw new Error('尚未配置 Telegram Bot Token 或 Chat ID，请先在设置中完成配置');
+    throw new Error(t.missingConfig);
   }
 
   const taskId = `up_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -160,7 +161,7 @@ async function uploadUrlToTelegram(payload: UploadResourcePayload, sender?: chro
     name: initialName,
     progress: 5,
     status: 'running',
-    detail: '正在拉取网页资源',
+    detail: t.fetching,
     updatedAt: Date.now()
   });
 
@@ -172,29 +173,29 @@ async function uploadUrlToTelegram(payload: UploadResourcePayload, sender?: chro
     let mediaType = payload.mimeType || '';
     if (payload.telegramStream) {
       if (senderOrigin !== 'https://web.telegram.org' || sender?.tab?.id === undefined ||
-          !isTelegramVideoSource(new URL(payload.url))) throw new Error('Telegram 播放地址无效');
+          !isTelegramVideoSource(new URL(payload.url))) throw new Error(t.invalidVideo);
       blob = await readTelegramVideoFromTab(payload.url, sender.tab.id, sender.frameId ?? 0,
         (bytes, total) => broadcastTask({ id: taskId, kind: 'upload', name: initialName,
           progress: Math.round(bytes / total * 10), status: 'running',
-          detail: `正在读取 Telegram 视频 ${Math.round(bytes / total * 100)}%`, updatedAt: Date.now() }));
+          detail: t.reading(Math.round(bytes / total * 100)), updatedAt: Date.now() }));
     } else if (encoded) {
       const source = new URL(payload.url);
       const validSource = source.protocol === 'blob:' && source.origin === 'https://web.telegram.org';
       if (senderOrigin !== 'https://web.telegram.org' || !validSource ||
           !/^(video\/(mp4|webm|quicktime)|image\/(jpeg|png|webp|gif))$/.test(mediaType) ||
           encoded.length > Math.ceil(telegramMediaLimit / 3) * 4) {
-        throw new Error('Telegram 媒体来源或格式无效');
+        throw new Error(t.invalidMedia);
       }
       const decoded = atob(encoded);
-      if (decoded.length > telegramMediaLimit) throw new Error('媒体文件过大');
+      if (decoded.length > telegramMediaLimit) throw new Error(t.tooLarge);
       const bytes = new Uint8Array(decoded.length);
       for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
       blob = new Blob([bytes], { type: mediaType });
     } else {
       const response = await fetch(payload.url);
-      if (!response.ok) throw new Error(`拉取资源失败 (${response.status})`);
+      if (!response.ok) throw new Error(t.fetchFailed(response.status));
       if (payload.expectedDocument && /^(text\/html|application\/xhtml\+xml)\b/i.test(response.headers.get('content-type') || '')) {
-        throw new Error('链接打开的是网页，请使用可直接下载的文档链接');
+        throw new Error(t.directLink);
       }
       disposition = response.headers.get('content-disposition');
       blob = await response.blob();
@@ -216,13 +217,13 @@ async function uploadUrlToTelegram(payload: UploadResourcePayload, sender?: chro
       name: filename,
       progress: 100,
       status: 'done',
-      detail: `已分 ${chunks.length} 片上传至 Telegram`,
+      detail: t.uploaded(chunks.length),
       updatedAt: Date.now()
     });
-    showNotification('TG 云盘上传成功', `${filename} 已存入 Telegram 私有频道`);
+    showNotification(t.uploadSuccess, t.saved(filename));
     return saved;
   } catch (err) {
-    const errorMsg = err instanceof Error ? err.message : '上传失败';
+    const errorMsg = err instanceof Error ? err.message : t.uploadFailed;
     broadcastTask({
       id: taskId,
       kind: 'upload',
@@ -232,7 +233,7 @@ async function uploadUrlToTelegram(payload: UploadResourcePayload, sender?: chro
       error: errorMsg,
       updatedAt: Date.now()
     });
-    showNotification('TG 云盘上传失败', `${initialName}: ${errorMsg}`);
+    showNotification(t.uploadError, `${initialName}: ${errorMsg}`);
     throw err;
   }
 }
@@ -280,7 +281,7 @@ async function getMergedSniffedResources(tabId: number): Promise<SniffResourcesR
       domWarning = domRes.error;
     }
   } catch {
-    domWarning = '当前页面不支持 DOM 脚本注入（如系统页或未刷新），仅展示网络捕获媒体';
+    domWarning = t.limited;
   }
 
   const netMap = networkCache.get(tabId);
@@ -403,7 +404,7 @@ async function waitForTabComplete(tabId: number, timeoutMs = 15000): Promise<voi
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
       chrome.tabs.onUpdated.removeListener(listener);
-      reject(new Error('等待 Telegram Web K 加载超时'));
+      reject(new Error(t.timeout));
     }, timeoutMs);
 
     const listener = (updatedId: number, info: chrome.tabs.TabChangeInfo) => {
@@ -463,7 +464,7 @@ async function runAutoSetupInTelegramTab(
   if (!targetTab?.id) {
     const created = await chrome.tabs.create({ url: 'https://web.telegram.org/k/', active: true });
     if (!created.id) {
-      throw new Error('无法打开 Telegram Web K 标签页');
+      throw new Error(t.openFailed);
     }
     targetTab = created as chrome.tabs.Tab & { id: number };
   } else {
@@ -479,7 +480,7 @@ async function runAutoSetupInTelegramTab(
     });
 
     if (!res?.ok) {
-      throw new Error(res?.error || 'Telegram Web 自动配置执行失败');
+      throw new Error(res?.error || t.setupFailed);
     }
 
     if (callerTabId) {
@@ -487,9 +488,9 @@ async function runAutoSetupInTelegramTab(
     }
     return res.data;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : '自动配置失败';
+    const msg = err instanceof Error ? err.message : t.autoFailed;
     if (isReceivingEndMissing(msg)) {
-      throw new Error('请先刷新一次已打开的 Telegram Web K 标签页后再试');
+      throw new Error(t.reload);
     }
     throw err;
   }
@@ -544,7 +545,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         .catch((err) =>
           sendResponse({
             ok: false,
-            error: err instanceof Error ? err.message : '登录状态检测失败'
+            error: err instanceof Error ? err.message : t.loginFailed
           })
         );
       return true;
@@ -556,7 +557,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         .catch((err) =>
           sendResponse({
             ok: false,
-            error: err instanceof Error ? err.message : '提取频道候选 ID 失败'
+            error: err instanceof Error ? err.message : t.channelFailed
           })
         );
       return true;
@@ -568,7 +569,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         .catch((err) =>
           sendResponse({
             ok: false,
-            error: err instanceof Error ? err.message : '自动配置失败'
+            error: err instanceof Error ? err.message : t.autoFailed
           })
         );
       return true;
@@ -580,7 +581,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         .catch((err) =>
           sendResponse({
             ok: false,
-            error: err instanceof Error ? err.message : '嗅探失败'
+            error: err instanceof Error ? err.message : t.scanFailed
           })
         );
       return true;
@@ -592,7 +593,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
         .catch((err) =>
           sendResponse({
             ok: false,
-            error: err instanceof Error ? err.message : '上传失败'
+            error: err instanceof Error ? err.message : t.uploadFailed
           })
         );
       return true;
@@ -620,7 +621,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
               results.push({
                 url: item.url,
                 ok: false,
-                error: err instanceof Error ? err.message : '上传失败'
+                error: err instanceof Error ? err.message : t.uploadFailed
               });
             }
           }
@@ -633,7 +634,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime) {
       })().catch((err) =>
         sendResponse({
           ok: false,
-          error: err instanceof Error ? err.message : '批量上传失败'
+          error: err instanceof Error ? err.message : t.batchFailed
         })
       );
       return true;

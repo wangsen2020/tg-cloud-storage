@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { uiMessages } from '../shared/i18n/messages/ui';
+import { guideText as t } from '../shared/i18n/guide';
+import { RichMessage } from '../shared/i18n/RichMessage';
 import { ref } from 'vue';
 import { APP_VERSION } from '../shared/version';
 
@@ -8,7 +11,7 @@ function makeTag(): string {
 
 const tag = ref(makeTag());
 const copiedKey = ref<string | null>(null);
-const activeSection = ref('sec-login');
+const activeSection = ref('sec-names');
 
 function botDisplayName(): string {
   return `TGVault_${tag.value}`;
@@ -66,7 +69,7 @@ function jumpTo(id: string) {
     <header class="guide-header">
       <div class="h-row">
         <div class="brand-logo">TG</div>
-        <span class="brand-name">TGCloud 手动配置完全教程</span>
+        <span class="brand-name">{{ t.title }}</span>
         <span class="version-pill">v{{ APP_VERSION }}</span>
       </div>
 
@@ -76,10 +79,10 @@ function jumpTo(id: string) {
           class="ctl-btn"
           @click="openExternal('https://web.telegram.org/k/')"
         >
-          打开 Telegram Web
+          {{ t.openTelegram }}
         </button>
         <button type="button" class="ctl-btn ctl-btn-primary" @click="backToOptions">
-          返回网盘配置
+          {{ t.back }}
         </button>
       </div>
     </header>
@@ -88,12 +91,12 @@ function jumpTo(id: string) {
       <aside class="guide-toc">
         <button
           v-for="item in [
-            { id: 'sec-names', label: '0. 专属防重名生成' },
-            { id: 'sec-login', label: '1. 登录 Telegram Web' },
-            { id: 'sec-bot', label: '2. 创建 Bot 拿 Token' },
-            { id: 'sec-channel', label: '3. 新建私有频道' },
-            { id: 'sec-admin', label: '4. 添加机器人为管理员' },
-            { id: 'sec-faq', label: '5. 常见排错 FAQ' }
+            { id: 'sec-names', label: t.names },
+            { id: 'sec-login', label: t.login },
+            { id: 'sec-bot', label: t.bot },
+            { id: 'sec-channel', label: t.channel },
+            { id: 'sec-admin', label: t.admin },
+            { id: 'sec-faq', label: t.faq }
           ]"
           :key="item.id"
           type="button"
@@ -109,133 +112,133 @@ function jumpTo(id: string) {
         <!-- Section 0: Collision-Free Naming Generator -->
         <section id="sec-names" class="doc-card">
           <div class="card-head">
-            <h2 class="sec-title">0. 专属防重名命名生成器（强烈建议使用）</h2>
-            <button type="button" class="ctl-btn" @click="regenerateNames">重新随机一组</button>
+            <h2 class="sec-title">{{ t.nameHeading }}</h2>
+            <button type="button" class="ctl-btn" @click="regenerateNames">{{ t.regenerate }}</button>
           </div>
           <p class="sec-desc">
-            Telegram 中存在大量名叫「我的私人云盘」或 <code>my_cloud_drive_bot</code> 的公开机器人，极易在搜索管理员时误加别人的机器人。下方为你生成专属且不会重名的命名组合：
+            <RichMessage :text="t.distinctNamesHelp" />
           </p>
 
           <div class="h-row name-row">
-            <label class="ctl-label name-lbl">机器人显示名</label>
-            <input :value="botDisplayName()" readonly type="text" class="ctl-input name-inp" />
+            <label class="ctl-label name-lbl">{{ t.displayName }}</label>
+            <input :aria-label="t.displayName" :value="botDisplayName()" readonly type="text" class="ctl-input name-inp" />
             <button
               type="button"
               class="ctl-btn"
               @click="copyText('disp', botDisplayName())"
             >
-              {{ copiedKey === 'disp' ? '已复制' : '复制' }}
+              {{ copiedKey === 'disp' ? t.copied : t.copy }}
             </button>
           </div>
 
           <div class="h-row name-row">
-            <label class="ctl-label name-lbl">机器人用户名</label>
-            <input :value="botUsername()" readonly type="text" class="ctl-input name-inp" />
+            <label class="ctl-label name-lbl">{{ t.username }}</label>
+            <input :aria-label="t.username" :value="botUsername()" readonly type="text" class="ctl-input name-inp" />
             <button
               type="button"
               class="ctl-btn"
               @click="copyText('user', botUsername())"
             >
-              {{ copiedKey === 'user' ? '已复制' : '复制' }}
+              {{ copiedKey === 'user' ? t.copied : t.copy }}
             </button>
           </div>
 
           <div class="h-row name-row">
-            <label class="ctl-label name-lbl">私有频道名称</label>
-            <input :value="channelName()" readonly type="text" class="ctl-input name-inp" />
+            <label class="ctl-label name-lbl">{{ t.channelName }}</label>
+            <input :aria-label="t.channelName" :value="channelName()" readonly type="text" class="ctl-input name-inp" />
             <button
               type="button"
               class="ctl-btn"
               @click="copyText('chan', channelName())"
             >
-              {{ copiedKey === 'chan' ? '已复制' : '复制' }}
+              {{ copiedKey === 'chan' ? t.copied : t.copy }}
             </button>
           </div>
         </section>
 
         <!-- Section 1: Login -->
         <section id="sec-login" class="doc-card">
-          <h2 class="sec-title">1. 登录 Telegram Web（K 版）</h2>
+          <h2 class="sec-title">{{ t.loginHeading }}</h2>
           <p class="sec-desc">
-            请在浏览器打开 <code>https://web.telegram.org/k/</code>，用手机 Telegram 扫码或手机号验证登录。不建议点击网页上的 <code>START BOT</code> 客户端协议按钮（若本机未装桌面客户端会无反应）。
+            <RichMessage :text="t.signInHelp" />
           </p>
           <div class="img-frame">
-            <img :src="'./guides/tg-web-login.svg'" alt="Telegram Web Login Screen" class="doc-img" />
+            <img :src="'./guides/tg-web-login.svg'" :alt="uiMessages.page.login" class="doc-img" />
           </div>
         </section>
 
         <!-- Section 2: BotFather -->
         <section id="sec-bot" class="doc-card">
           <div class="card-head">
-            <h2 class="sec-title">2. 向 @BotFather 创建机器人并获取 HTTP API Token</h2>
+            <h2 class="sec-title">{{ t.botHeading }}</h2>
             <button
               type="button"
               class="ctl-btn ctl-btn-primary"
               @click="openExternal('https://web.telegram.org/k/#@BotFather')"
             >
-              打开 @BotFather
+              {{ t.openBot }}
             </button>
           </div>
           <ol class="step-ol">
-            <li>进入 <code>@BotFather</code> 对话框，如果下方有 <strong>START</strong> 按钮先点击，然后发送 <code>/newbot</code>。</li>
-            <li><strong>第 1 问（Display Name / 显示名）</strong>：回复 <code>{{ botDisplayName() }}</code>。</li>
-            <li><strong>第 2 问（Username / 全网唯一用户名）</strong>：回复必须以 <code>bot</code> 结尾的唯一用户名 <code>{{ botUsername() }}</code>。</li>
-            <li>看到 <code>Use this token to access the HTTP API:</code> 后，点击并复制下方红框内的 Token，粘贴到插件配置页并点「验证 Token」。</li>
+            <li><RichMessage :text="t.startBotHelp" /></li>
+            <li><RichMessage :text="t.displayNameHelp" :values="{ botDisplayName: botDisplayName() }" /></li>
+            <li><RichMessage :text="t.usernameHelp" :values="{ botUsername: botUsername() }" /></li>
+            <li><RichMessage :text="t.tokenHelp" /></li>
           </ol>
           <div class="img-frame">
-            <img :src="'./guides/botfather-token.svg'" alt="@BotFather Bot Token Guide" class="doc-img" />
+            <img :src="'./guides/botfather-token.svg'" :alt="uiMessages.page.bot" class="doc-img" />
           </div>
         </section>
 
         <!-- Section 3: Private Channel -->
         <section id="sec-channel" class="doc-card">
-          <h2 class="sec-title">3. 新建私有频道（Private Channel）</h2>
+          <h2 class="sec-title">{{ t.channelHeading }}</h2>
           <ol class="step-ol">
-            <li>在 Telegram Web 左侧会话列表右下角，点击<strong>蓝色铅笔悬浮按钮</strong> → 选择 <strong>New Channel（新建频道）</strong>。</li>
-            <li>频道名称填入 <code>{{ channelName() }}</code>，频道类型务必选择 <strong>Private Channel（私有频道）</strong>，不要选 Public（公开），以保障你的个人文件隐私。</li>
+            <li><RichMessage :text="t.newChannelHelp" /></li>
+            <li><RichMessage :text="t.privateChannelHelp" :values="{ channelName: channelName() }" /></li>
           </ol>
           <div class="img-frame">
-            <img :src="'./guides/tg-private-channel.svg'" alt="Create Private Channel" class="doc-img" />
+            <img :src="'./guides/tg-private-channel.svg'" :alt="uiMessages.page.channel" class="doc-img" />
           </div>
         </section>
 
         <!-- Section 4: Admin 5 Steps -->
         <section id="sec-admin" class="doc-card">
-          <h2 class="sec-title">4. 将你自己的机器人添加为频道管理员（关键 5 步）</h2>
+          <h2 class="sec-title">{{ t.adminHeading }}</h2>
           <div class="warn-callout">
-            <strong>防踩坑提示：</strong>搜索管理员时，必须搜索你刚创建的 <strong>@用户名（如 <code>@{{ botUsername() }}</code>）</strong>，绝对不要搜索频道名称，以免误加他人同名机器人导致 <code>chat not found</code>！
+            <RichMessage :text="t.searchByHandleHelp" :values="{ botUsername: botUsername() }" />
           </div>
           <ol class="step-ol">
-            <li>点进刚建好的私有频道，点击顶部频道标题打开 <strong>Channel Info（频道信息）</strong>，再点右上角<strong>铅笔编辑按钮 (✎)</strong>。</li>
-            <li>在 <strong>Edit（编辑）</strong> 面板向下滚动，找到并点击绿色星标 <strong>Administrators（管理员）</strong>。</li>
-            <li>点击 Administrators 面板右下角<strong>蓝底人物+ 悬浮按钮</strong>。</li>
-            <li>在弹出的搜索框输入精确的 <code>@{{ botUsername() }}</code>，点击搜索结果中的你的机器人。</li>
-            <li>保持默认权限开关（含发消息/删消息），<strong>务必点击右上角蓝色对勾 ✓ 保存</strong>。最后回到频道随便发一条消息（如 <code>hi</code>），回插件点击「自动获取频道 Chat ID」。</li>
+            <li><RichMessage :text="t.editChannelHelp" /></li>
+            <li><RichMessage :text="t.administratorsHelp" /></li>
+            <li><RichMessage :text="t.addAdminHelp" /></li>
+            <li><RichMessage :text="t.selectBotHelp" :values="{ botUsername: botUsername() }" /></li>
+            <li><RichMessage :text="t.savePermissionsHelp" /></li>
           </ol>
           <div class="img-frame">
-            <img :src="'./guides/tg-channel-admin.svg'" alt="5 Steps to Add Bot as Admin" class="doc-img" />
+            <img :src="'./guides/tg-channel-admin.svg'" :alt="uiMessages.page.admin" class="doc-img" />
           </div>
         </section>
 
         <!-- Section 5: FAQ -->
         <section id="sec-faq" class="doc-card">
-          <h2 class="sec-title">5. 常见排错 FAQ</h2>
+          <h2 class="sec-title">{{ t.faq }}</h2>
           <div class="faq-item">
-            <div class="faq-q">Q1：提示「已在 Telegram Web 检测到频道，但机器人尚无访问权限 / chat not found」？</div>
+            <div class="faq-q">{{ t.accessQuestion }}</div>
             <div class="faq-a">
-              说明你的当前 Token 对应的机器人还不是该频道管理员。常见原因是：1）忘记点管理员权限页面右上角蓝色 ✓ 保存；2）搜索管理员时搜了频道中文名，误加了陌生人的同名机器人。请打开频道管理员列表检查并改加插件第 3 步显示的 <code>@用户名</code>。
+              <RichMessage :text="t.checkAdminHelp" />
             </div>
           </div>
           <div class="faq-item">
-            <div class="faq-q">Q2：为什么默认分片是 18 MB？能上传几十 MB 或几百 MB 的视频吗？</div>
+            <div class="faq-q">{{ t.sizeQuestion }}</div>
             <div class="faq-a">
-              Telegram Bot API 官方限制单文件下载上限为 20 MB。插件默认将大于 18 MB 的文件在浏览器本地切分后按序发送至私有频道，在网盘内在线预览或下载时会自动拉取全部片并在本地无损合并导出。
+              {{ t.sizeAnswer }}
             </div>
           </div>
           <div class="faq-item">
-            <div class="faq-q">Q3：我的 Bot Token 和文件安全吗？</div>
+            <div class="faq-q">{{ t.privacyQuestion }}</div>
             <div class="faq-a">
-              完全安全。插件没有后端服务器，所有凭证仅保存在你本机浏览器的 <code>chrome.storage.local</code> 中，文件流与索引直接在你的浏览器与你自己的 Telegram 私有频道之间传输。
+              <RichMessage :text="t.privacyHelp" />
             </div>
           </div>
         </section>
@@ -392,12 +395,14 @@ function jumpTo(id: string) {
 }
 
 .name-lbl {
-  width: 96px;
+  width: 134px;
+  white-space: normal;
+  height: auto;
 }
 
 .name-inp {
   flex: 1;
-  min-width: 160px;
+  min-width: 0;
   font-family: Consolas, monospace;
 }
 
@@ -459,5 +464,28 @@ function jumpTo(id: string) {
 .faq-a {
   color: #475569;
   line-height: 1.6;
+}
+@media (max-width: 680px) {
+  .guide-body { flex-direction: column; }
+  .guide-toc {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 5px;
+    border-right: 0;
+    border-bottom: 1px solid #e5e7eb;
+    max-height: 30vh;
+  }
+  .toc-btn {
+    padding: 5px;
+    margin-bottom: 0;
+    height: auto;
+    line-height: 1.4;
+    white-space: normal;
+    text-align: left;
+  }
+  .guide-main { min-height: 0; overflow-wrap: anywhere; }
+  .name-row { flex-wrap: wrap; }
+  .name-lbl { width: 100%; margin: 0 0 5px; height: auto; }
 }
 </style>

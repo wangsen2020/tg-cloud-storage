@@ -1,3 +1,4 @@
+import { storageText as t } from '../shared/i18n/storage';
 // Ignore near-black frames, while retaining dark scenes with visible details.
 export function isBlankVideoFrame(pixels: Uint8ClampedArray) {
   let visible = 0;
@@ -25,9 +26,9 @@ export async function videoFrame(blob: Blob): Promise<Blob> {
   video.playsInline = true;
   function waitFor(event: 'loadeddata' | 'seeked', action: () => void) {
     return new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => finish(Error('视频封面读取超时')), 5000);
+      const timer = setTimeout(() => finish(Error(t.frameTimeout)), 5000);
       const ready = () => finish();
-      const errorHandler = () => finish(Error('无法解码视频'));
+      const errorHandler = () => finish(Error(t.decode));
       function finish(error?: Error) {
         clearTimeout(timer);
         video.removeEventListener(event, ready);
@@ -36,12 +37,12 @@ export async function videoFrame(blob: Blob): Promise<Blob> {
       }
       video.addEventListener(event, ready, { once: true });
       video.addEventListener('error', errorHandler, { once: true });
-      try { action(); } catch (error) { finish(error instanceof Error ? error : Error('无法读取视频')); }
+      try { action(); } catch (error) { finish(error instanceof Error ? error : Error(t.readVideo)); }
     });
   }
   try {
     await waitFor('loadeddata', () => { video.src = url; });
-    if (!video.videoWidth) throw Error('视频画面为空');
+    if (!video.videoWidth) throw Error(t.emptyFrame);
     const ratio = Math.min(1, 320 / Math.max(video.videoWidth, video.videoHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(video.videoWidth * ratio));
@@ -60,11 +61,11 @@ export async function videoFrame(blob: Blob): Promise<Blob> {
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
       if (isBlankVideoFrame(context.getImageData(0, 0, canvas.width, canvas.height).data)) continue;
       return await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('无法生成封面')), 'image/jpeg', 0.7);
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(Error(t.thumbnailFailed)), 'image/jpeg', 0.7);
       });
     }
     // A generic video icon is more useful than caching an entirely black image.
-    throw Error('暂未找到可用的视频封面');
+    throw Error(t.noFrame);
   } finally {
     video.removeAttribute('src');
     video.load();

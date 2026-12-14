@@ -1,3 +1,5 @@
+import { mediaMessages } from '../shared/i18n/messages/media';
+import { backgroundText as t } from '../shared/i18n/background';
 import { readTelegramMediaRange, type TelegramMediaRange } from '../shared/telegram-page-media';
 
 // Only one bounded range crosses the page/extension boundary at a time.
@@ -14,17 +16,17 @@ export async function collectTelegramVideo(
       result = await read(offset);
       if (result.ok) break;
     }
-    if (!result?.ok) throw Error(result?.error || '无法读取 Telegram 视频，请刷新后重试');
+    if (!result?.ok) throw Error(result?.error || t.videoFailed);
     if (!Number.isSafeInteger(result.total) || result.total <= 0 ||
         !Number.isSafeInteger(result.next) || result.next <= offset || result.next > result.total ||
         (total && result.total !== total) || (mimeType && mimeType !== result.mimeType) ||
         !/^video\/(mp4|webm|quicktime)$/.test(result.mimeType) ||
         result.data.length > Math.ceil(1024 * 1024 / 3) * 4) {
-      throw Error('Telegram 视频分段不一致，请重新保存');
+      throw Error(t.inconsistent);
     }
     const raw = atob(result.data);
     if (raw.length !== result.next - offset || raw.length > 1024 * 1024) {
-      throw Error('Telegram 视频分段不完整，请重新保存');
+      throw Error(t.incomplete);
     }
     const bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
@@ -44,8 +46,8 @@ export async function readTelegramVideoFromTab(
   return collectTelegramVideo(async offset => {
     const [execution] = await chrome.scripting.executeScript({
       target: { tabId, frameIds: [frameId] }, world: 'MAIN',
-      func: readTelegramMediaRange, args: [url, offset]
+      func: readTelegramMediaRange, args: [url, offset, mediaMessages]
     });
-    return execution?.result ?? { ok: false, error: '无法读取 Telegram 页面，请刷新后重试' };
+    return execution?.result ?? { ok: false, error: t.pageFailed };
   }, progress);
 }
